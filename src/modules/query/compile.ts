@@ -1,4 +1,4 @@
-import { findColumn, findTable, reachableFrom, type Model, type ModelColumn } from "@/modules/model/types";
+import { findBase, findColumn, findTable, reachableFrom, type Model, type ModelColumn, type Relationship } from "@/modules/model/types";
 import type { Dimension, Filter, Grain, QuerySpec, Value } from "@/modules/reports/definition";
 
 import {
@@ -11,8 +11,10 @@ export type CompiledQuery = {
   params: string[];
   /** For each value, whether its parts add up to the whole. */
   additive: boolean[];
-  /** Filters that can't apply to some of the values, because no foreign key links them. */
+  /** Filters that can't apply to some of the values, because their tables aren't linked. */
   skippedFilters: string[];
+  /** To run first, in the same snapshot. A row that comes back means totals would count twice, for the reason in `problem`. */
+  checks: { text: string; problem: string }[];
 };
 
 const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
@@ -43,6 +45,27 @@ function tableSql(model: Model, key: string) {
   return `${quote(table.schema)}.${quote(table.name)}`;
 }
 
+const joinedOn = (edge: Relationship, from: string, to: string) =>
+  edge.columns.map(([ours, theirs]) => `${to}.${quote(theirs)} = ${from}.${quote(ours)}`).join(" and ");
+
+/** Finds a value that occurs more than once on the "one" side of a link. Blanks never match, so they may repeat. */
+export function repeatedSql(model: Model, { to, columns }: Relationship) {
+  const names = columns.map(([, name]) => quote(name));
+  const filled = names.map((name) => `${name} is not null`).join(" and ");
+  return `select 1 from ${tableSql(model, to)} where ${filled} group by ${names.join(", ")} having count(*) > 1 limit 1`;
+}
+
+/** Counts the rows on the "many" side of a link, and those that find their match. */
+export const matchesSql = (model: Model, edge: Relationship) =>
+  `select count(*)::float8 as total, count(t1.${quote(edge.columns[0]![1])})::float8 as matched
+from ${tableSql(model, edge.from)} t0 left join ${tableSql(model, edge.to)} t1 on ${joinedOn(edge, "t0", "t1")}`;
+
+function repeatedProblem(model: Model, { from, to, columns }: Relationship) {
+  const label = (table: string) => findTable(model, table)?.label ?? table;
+  const names = columns.map(([, name]) => findColumn(model, to, name)?.label ?? name).join(" and ");
+  return `${label(from)} can't be combined with ${label(to)} right now: several rows of ${label(to)} have the same ${names}, so totals would count twice. An administrator can correct the data or the link between these tables.`;
+}
+
 /** Every dimension is sent as text, so the browser can send the same text back as an exact filter. */
 function dimensionSql(model: Model, field: Dimension, alias: string) {
   const source = `${alias}.${quote(field.column)}`;
@@ -67,7 +90,7 @@ export function valueExpression(model: Model, spec: Pick<QuerySpec, "measures">,
 /**
  * Turns a visual's fields into one SQL query.
  *
- * Each aggregation runs over its own table and only joins towards the "one" side of a foreign key, so
+ * Each aggregation runs over its own table and only joins towards the "one" side of a link, so
  * no row is counted twice. Values from different tables are totalled apart, then lined up by dimension.
  */
 export function compile(model: Model, spec: QuerySpec): CompiledQuery {
@@ -75,6 +98,7 @@ export function compile(model: Model, spec: QuerySpec): CompiledQuery {
   const params: string[] = [];
   const bind = (value: string, type: string) => `$${params.push(value)}::${type}`;
   const skipped = new Set<string>();
+  const checks = new Map<string, CompiledQuery["checks"][number]>();
 
   const expressions = spec.values.map((value) => valueExpression(model, spec, value));
 
@@ -95,9 +119,9 @@ export function compile(model: Model, spec: QuerySpec): CompiledQuery {
       for (const edge of reach.get(table)!) {
         if (aliases.has(edge.to)) continue;
         const alias = `t${aliases.size}`;
-        const on = edge.columns.map(([from, to]) => `${alias}.${quote(to)} = ${aliases.get(edge.from)}.${quote(from)}`);
+        joins.push(`left join ${tableSql(model, edge.to)} ${alias} on ${joinedOn(edge, aliases.get(edge.from)!, alias)}`);
         aliases.set(edge.to, alias);
-        joins.push(`left join ${tableSql(model, edge.to)} ${alias} on ${on.join(" and ")}`);
+        if (edge.link && !edge.link.unique) checks.set(edge.link.id, { text: repeatedSql(model, edge), problem: repeatedProblem(model, edge) });
       }
       return aliases.get(table)!;
     };
@@ -118,7 +142,7 @@ export function compile(model: Model, spec: QuerySpec): CompiledQuery {
       if (!reach.has(field.table)) {
         const what = findTable(model, base)?.label ?? base;
         throw new ReportError(
-          `${what} can't be split by ${fieldName(model, field)}, because no foreign key links them in that direction.`,
+          `${what} can't be split by ${fieldName(model, field)}, because no link leads from one to the other.`,
         );
       }
       return `${dimensionSql(model, field, aliasOf(field.table))} as d${i}`;
@@ -167,18 +191,15 @@ export function compile(model: Model, spec: QuerySpec): CompiledQuery {
     ...(order.length ? [`order by ${order.join(", ")}`] : []),
     `limit ${Math.trunc(spec.limit) + 1}`,
   ].join("\n");
-  return { text, params, additive: expressions.map(isAdditive), skippedFilters: [...skipped] };
+  return { text, params, additive: expressions.map(isAdditive), skippedFilters: [...skipped], checks: [...checks.values()] };
 }
 
 /** The table to read when there are only dimensions: one that can reach them all. */
 function listBase(model: Model, dimensions: Dimension[]): string {
   for (const field of dimensions) columnOf(model, field);
   const wanted = [...new Set(dimensions.map((field) => field.table))];
-  const base = [...wanted, ...model.tables.map((table) => table.key)].find((key) => {
-    const reach = reachableFrom(model, key);
-    return wanted.every((table) => reach.has(table));
-  });
-  if (!base) throw new ReportError("These fields come from tables that no foreign key links.");
+  const base = findBase(model, [...wanted, ...model.tables.map((table) => table.key)], wanted);
+  if (!base) throw new ReportError("These fields come from tables that aren't linked.");
   return base;
 }
 

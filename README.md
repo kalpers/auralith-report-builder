@@ -47,12 +47,21 @@ grant select on all tables in schema public to report_reader;
 
 In Docker, `127.0.0.1` means the container. For a database on this computer, use `host.docker.internal` as its address.
 
-- The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them.
+- The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them, or a link you add yourself.
 - **Every builder can read everything in every database you add.** Give the role only what builders may see. Viewers only see the reports shared with them.
 - You choose the database when you make a report, and the report keeps it. One report can't combine databases.
 - The database in `.env` (`DATA_DATABASE_URL`) is always there too. To replace the sample with your own, change it and restart.
 - Passwords are stored encrypted with `DATA_SOURCE_KEY` from `.env`, and are never shown again. Without that key they can't be read, and an administrator has to enter each one again.
 - Turn on encryption for a database on another computer. Only "check the server's certificate" also protects against someone who pretends to be that server.
+
+### Link tables without foreign keys
+
+Many databases don't say which tables belong together. On the Databases page, choose "Table links" and say which columns match. To try it, link `support.tickets` to `support.departments` on `topic` in the support sample.
+
+- A link goes from a table with many rows to one where each value occurs once. The app checks that in the data and refuses the link otherwise, because totals would count twice.
+- Data changes later. Unless the database itself keeps those values unique, each query checks them again, and shows a message instead of a wrong number. A unique index makes that check unnecessary.
+- A link counts at once for every report on that database, and filters can reach more visuals through it. It never replaces a way that foreign keys or older links already lead.
+- Rows without a match stay in the totals, under blank.
 
 ### Let others in
 
@@ -122,11 +131,11 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 
 | Folder | Holds |
 |---|---|
-| `src/modules/model` | Reads tables, columns and foreign keys from the PostgreSQL catalog |
+| `src/modules/model` | Reads tables, columns and foreign keys from the PostgreSQL catalog, and adds your own links |
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
-| `src/modules/sources` | The databases people report on, and their passwords |
+| `src/modules/sources` | The databases people report on, their passwords, and the links between their tables |
 | `src/http` | Sessions, the error log, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
 | `src/components/designer` | The designer |
@@ -134,7 +143,7 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 
 Decisions worth knowing:
 
-- **No double counting.** Each total runs over its own table and joins only towards the "one" side of a foreign key. Totals from different tables are worked out apart and then lined up. A split that would repeat rows is refused with a reason.
+- **No double counting.** Each total runs over its own table and joins only towards the "one" side of a foreign key or link. Totals from different tables are worked out apart and then lined up. A split that would repeat rows is refused with a reason.
 - **Totals come from the database.** Averages and ratios can't be added up from rows, so tables ask for their total row separately.
 - **Filters never lie.** When a filter can't reach a value, the visual says so.
 - **One axis for each unit.** Values in different units get separate panels, never a second axis.
@@ -157,6 +166,6 @@ Accounts and reports made by tests go to their own databases, `auralith_reports_
 
 ## Not built yet
 
-Single sign-on, two-step sign-in, an audit log, rules for which rows each person sees, sending email, links between tables without foreign keys, other databases.
+Single sign-on, two-step sign-in, an audit log, rules for which rows each person sees, sending email, other databases.
 
 License: AGPL-3.0.

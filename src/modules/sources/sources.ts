@@ -109,7 +109,7 @@ async function check(login: Login): Promise<{ tables: number; warning?: string }
         ) as writes`;
     // Builders can read everything in a database they report on, and here that would be password hashes.
     if (found!.accounts) throw new ReportError("This is where Auralith keeps its accounts and reports, so it can't be reported on.");
-    const { tables } = await introspect(sql);
+    const { tables } = (await introspect(sql)).model;
     if (!tables.length) throw new ReportError(`This user can't read any tables in "${login.database}". Give it SELECT on the tables to report on.`);
     const warning = "This user can also change data. Auralith only reads, but a user that can only read is safer.";
     return { tables: tables.length, ...(found!.writes && { warning }) };

@@ -71,7 +71,7 @@ describe("formulas", () => {
     ["[Test] + 1", /refers back to itself/],
     ["1 + 2", /at least one function/],
     ["SUM(order_items.quantity); drop table x", /Can't read the formula from ";/],
-    ["SUM(marketing_spend.amount * order_items.quantity)", /no foreign key leads/],
+    ["SUM(marketing_spend.amount * order_items.quantity)", /no link leads/],
   ])("explains what is wrong with %j", (formula, message) => expect(check(formula)).toMatch(message));
 
   it("stops measures that double each other from growing without end", () => {

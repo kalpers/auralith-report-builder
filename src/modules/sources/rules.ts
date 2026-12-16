@@ -1,5 +1,10 @@
 import { z } from "zod";
 
+import { dataSourceIdSchema } from "../reports/definition";
+
+/** Stands for the database in .env in the address of a page. */
+export const BUILT_IN = "built-in";
+
 /** "encrypt" hides the traffic, and "verify" also makes sure it is the right server. */
 export const TLS_MODES = ["off", "encrypt", "verify"] as const;
 export type TlsMode = (typeof TLS_MODES)[number];
@@ -21,3 +26,14 @@ export type DataSourceInput = z.infer<typeof dataSourceSchema>;
 
 /** Without a password, the saved one stays. */
 export const dataSourceChangeSchema = dataSourceSchema.extend({ password: z.string().max(1000) });
+
+const part = z.string("Choose the tables and columns to link.").min(1, "Choose the tables and columns to link.").max(200);
+
+/** Many rows of `from` match one row of `to`, on every pair of columns. */
+export const tableLinkSchema = z.object({
+  dataSourceId: dataSourceIdSchema,
+  from: part,
+  to: part,
+  columns: z.array(z.tuple([part, part])).min(1, "Choose the columns that match.").max(4, "A link can use up to 4 pairs of columns."),
+});
+export type TableLinkInput = z.infer<typeof tableLinkSchema>;

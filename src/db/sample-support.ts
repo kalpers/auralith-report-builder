@@ -7,6 +7,8 @@ import { randomizer } from "./sample-data";
 const DAYS = 365;
 const AGENTS = [["Ines", "Phone"], ["Jonas", "Phone"], ["Kofi", "Email"], ["Lena", "Email"], ["Mira", "Chat"], ["Noor", "Chat"]] as const;
 const TOPICS = ["Delivery", "Damaged item", "Assembly", "Invoice", "Return"];
+/** No foreign key says that tickets belong to these, as in many real databases. A link added in the app does. */
+const DEPARTMENTS = [["Delivery", "Logistics"], ["Damaged item", "Logistics"], ["Assembly", "Product"], ["Invoice", "Finance"], ["Return", "Finance"]] as const;
 const PRIORITIES = ["Low", "Normal", "Urgent"];
 
 /** Makes the sample tables, for the year before `today`. */
@@ -39,9 +41,11 @@ export async function loadSampleSupport(sql: Sql, today: Date) {
       create table support.tickets (
         id int primary key, opened_on date not null, agent_id int not null references support.agents,
         topic text not null, priority text not null, hours_to_solve numeric(6, 1) not null, rating int);
+      create table support.departments (topic text not null, department text not null);
     `);
     await tx`insert into support.agents ${tx(AGENTS.map(([agent, team], i) => ({ id: i + 1, agent, team })))}`;
     await tx`insert into support.tickets ${tx(tickets)}`;
+    await tx`insert into support.departments ${tx(DEPARTMENTS.map(([topic, department]) => ({ topic, department })))}`;
   });
   await sql.unsafe("analyze");
   return { tickets: tickets.length };

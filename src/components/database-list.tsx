@@ -1,10 +1,11 @@
 "use client";
 
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import type { TlsMode } from "@/modules/sources/rules";
+import { BUILT_IN, type TlsMode } from "@/modules/sources/rules";
 import type { ListedSource } from "@/modules/sources/sources";
 
 import { Problem, useRequest } from "./account-forms";
@@ -15,6 +16,10 @@ const TLS_NAMES: Record<TlsMode, string> = {
   encrypt: "On",
   verify: "On, and check the server's certificate",
 };
+
+const LinksButton = ({ id, name }: { id: string; name: string }) => (
+  <Link href={`/databases/${id}/links`} className="button" aria-label={`Table links in ${name}`}><Link2 size={15} aria-hidden /> Table links</Link>
+);
 
 type Checked = { tables?: number; warning?: string };
 
@@ -93,9 +98,12 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
       <Problem>{error}</Problem>
       {note && <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-sm">{note}</p>}
       <ul className="divide-y divide-line rounded-lg border border-line">
-        <li className="px-4 py-3">
-          <p className="font-medium">{builtIn}</p>
-          <p className="text-sm text-muted">Set in .env</p>
+        <li className="flex flex-wrap items-center gap-2 px-4 py-3">
+          <div className="min-w-48 flex-1">
+            <p className="font-medium">{builtIn}</p>
+            <p className="text-sm text-muted">Set in .env</p>
+          </div>
+          <LinksButton id={BUILT_IN} name={builtIn} />
         </li>
         {databases.map((database) =>
           editing === database.id ? (
@@ -108,6 +116,7 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
                   {database.username} at {database.host}:{database.port}/{database.database}, used by {database.reports} {database.reports === 1 ? "report" : "reports"}
                 </p>
               </div>
+              <LinksButton id={database.id} name={database.name} />
               <button type="button" className="button" onClick={() => open(database.id)}><Pencil size={15} aria-hidden /> Edit</button>
               <button
                 type="button" className="icon-button" aria-label={`Remove ${database.name}`} disabled={busy || database.reports > 0}
