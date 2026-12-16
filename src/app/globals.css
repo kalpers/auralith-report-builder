@@ -83,6 +83,13 @@
   }
 }
 
+.cut-note {
+  display: none;
+}
+[data-cut] > .cut-note {
+  display: block;
+}
+
 /* Printing keeps only the report page. */
 @media print {
   @page {
@@ -101,6 +108,14 @@
   }
   * {
     print-color-adjust: exact;
+  }
+  [data-fit] {
+    overflow: hidden !important;
+  }
+  /* A total that stays at the bottom of a box would lie over the rows. */
+  [data-fit] th,
+  [data-fit] td {
+    position: static !important;
   }
 }
 
