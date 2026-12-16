@@ -1,0 +1,15 @@
+# Never sent to the image build: secrets, history and build output.
+**/.env
+**/.env.*
+.git/
+.github/
+.claude/
+.next/
+node_modules/
+coverage/
+playwright-report/
+test-results/
+tests/
+playwright.config.ts
+*.log
+*.tsbuildinfo

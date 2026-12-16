@@ -14,6 +14,7 @@ jobs:
     env:
       # Docker Hub limits how often GitHub's shared machines may download, so CI uses Google's copy of it.
       POSTGRES_IMAGE: mirror.gcr.io/library/postgres:17-alpine
+      NODE_IMAGE: mirror.gcr.io/library/node:26-trixie-slim
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,3 +39,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # Builds the app, then drives it in a browser.
       - run: npm run test:e2e
+      # The same app in its container: it is healthy, and can read both databases.
+      - name: Runs in Docker
+        run: |
+          npm run docker:up || { docker compose logs setup app; exit 1; }
+          curl --fail --silent --show-error --output /dev/null http://localhost:3301/sign-in
+          npm run docker:admin -- --email ci@example.test --name "CI" | grep http://localhost:3301/welcome/
