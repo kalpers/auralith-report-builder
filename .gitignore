@@ -2,6 +2,7 @@ node_modules/
 .next/
 .env
 /backups/
+/logs/
 *.tsbuildinfo
 coverage/
 test-results/

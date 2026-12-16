@@ -11,4 +11,4 @@ export const PUT = (request: Request, context: IdContext) =>
     revision: await saveReport(person, await idFrom(context), body.revision, body.name, body.definition),
   }));
 
-export const DELETE = (_request: Request, context: IdContext) => signedIn(async (person) => deleteReport(person, await idFrom(context)));
+export const DELETE = (request: Request, context: IdContext) => signedIn(request, async (person) => deleteReport(person, await idFrom(context)));

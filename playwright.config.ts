@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 import { isCi } from "./src/config/tooling";
 import { testDatabaseUrl } from "./tests/database";
-import { BASE_URL, E2E_DATABASE } from "./tests/e2e/settings";
+import { BASE_URL, E2E_DATABASE, ERROR_LOG } from "./tests/e2e/settings";
 
 const { combinedEnv } = loadEnvConfig(process.cwd());
 
@@ -22,6 +22,6 @@ export default defineConfig({
     command: "npx tsx tests/e2e/prepare.ts && npx next start -H 127.0.0.1 -p 3302",
     url: `${BASE_URL}/sign-in`,
     reuseExistingServer: false,
-    env: { APP_DATABASE_URL: testDatabaseUrl(combinedEnv.APP_DATABASE_URL!, E2E_DATABASE), APP_BASE_URL: BASE_URL },
+    env: { APP_DATABASE_URL: testDatabaseUrl(combinedEnv.APP_DATABASE_URL!, E2E_DATABASE), APP_BASE_URL: BASE_URL, ERROR_LOG },
   },
 });

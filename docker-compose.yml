@@ -13,6 +13,8 @@ x-app: &app
     DATA_DATABASE_URL: ${DATA_DATABASE_URL:-}
     APP_DATABASE_HOST: postgres:5432
     APP_BASE_URL: http://localhost:3301
+    # The files here are read only. Errors go to `docker compose logs app`.
+    ERROR_LOG: ""
 
 services:
   postgres:

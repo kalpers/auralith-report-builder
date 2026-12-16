@@ -10,4 +10,5 @@ const appUrl = loadEnvConfig(process.cwd()).combinedEnv.APP_DATABASE_URL!;
 await resetTestDatabase(appUrl, TEST_DATABASE);
 
 vi.stubEnv("APP_DATABASE_URL", testDatabaseUrl(appUrl, TEST_DATABASE));
+vi.stubEnv("ERROR_LOG", "test-results/integration-errors.log");
 vi.stubEnv("APP_BASE_URL", "http://localhost:3300");
