@@ -15,7 +15,7 @@ async function main() {
   const url = env().APP_DATABASE_URL;
   if (action === "backup" && !file) {
     const made = await backup(url, FOLDER);
-    console.log(`Saved ${contents(made)} to ${made.file}\nIt holds email addresses and password hashes. Keep a copy somewhere safe, on another disk.`);
+    console.log(`Saved ${contents(made)} to ${made.file}\nIt holds email addresses, password hashes and encrypted database passwords. Keep a copy somewhere safe, on another disk.`);
   } else if (action === "restore" && file && !rest.length) {
     const done = await restore(url, file, FOLDER);
     console.log(`Restored ${contents(done)}. Everyone has to sign in again.`);

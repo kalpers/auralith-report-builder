@@ -6,14 +6,16 @@ import { limitToReport } from "@/modules/query/viewer";
 import { querySchema, sourceSchema } from "@/modules/reports/definition";
 import { getReport } from "@/modules/reports/store";
 
-const schema = querySchema.extend({ source: sourceSchema.optional() });
+const schema = querySchema.extend({ source: sourceSchema });
 
 export const POST = (request: Request) =>
   signedInWithBody(request, schema, async ({ source, ...spec }, person) => {
-    if (canBuild(person)) return runQuery(spec);
-    if (!source) throw new HttpError(403, "Your account can only open reports that are shared with it.");
-    const { definition } = await getReport(person, source.reportId);
+    if ("dataSourceId" in source) {
+      if (!canBuild(person)) throw new HttpError(403, "Your account can only open reports that are shared with it.");
+      return runQuery(source.dataSourceId, spec);
+    }
+    const { definition, dataSourceId } = await getReport(person, source.reportId);
     const { filters, measures } = limitToReport(definition, source, spec);
     // Viewers see results, not how the database is laid out.
-    return { ...(await runQuery({ ...spec, filters, measures })), sql: "", params: [] };
+    return { ...(await runQuery(dataSourceId, { ...spec, filters, measures })), sql: "", params: [] };
   });

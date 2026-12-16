@@ -6,14 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { ask } from "@/modules/ask/ask";
 import type { Model } from "@/modules/model/types";
 import { newVisual, visualTitle } from "@/modules/reports/build";
-import type { Filter, Measure, Visual } from "@/modules/reports/definition";
+import type { Filter, Measure, Source, Visual } from "@/modules/reports/definition";
 
 import { VisualBody } from "./visual-body";
 
-type Props = { model: Model; measures: Measure[]; filters: Filter[]; onAdd: (visual: Visual) => void };
+type Props = { model: Model; measures: Measure[]; filters: Filter[]; source: Source; onAdd: (visual: Visual) => void };
 
 /** Type "revenue by region" to see the chart, and press Enter to keep it. */
-export function AskBar({ model, measures, filters, onAdd }: Props) {
+export function AskBar({ model, measures, filters, source, onAdd }: Props) {
   const [text, setText] = useState("");
   const [settled, setSettled] = useState("");
   const [open, setOpen] = useState(false);
@@ -62,7 +62,7 @@ export function AskBar({ model, measures, filters, onAdd }: Props) {
             <>
               <p className="mb-2 truncate text-sm font-medium">{visualTitle(model, measures, visual)}</p>
               <div className="h-60">
-                <VisualBody visual={visual} model={model} measures={measures} filters={filters} drill={[]} />
+                <VisualBody source={source} visual={visual} model={model} measures={measures} filters={filters} drill={[]} />
               </div>
               <div className="mt-2 flex items-center justify-between gap-3">
                 <p className="min-w-0 truncate text-xs text-muted">{unknown.length > 0 && `Not understood: ${unknown.join(", ")}`}</p>

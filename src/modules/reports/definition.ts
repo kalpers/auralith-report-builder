@@ -102,8 +102,18 @@ export const querySchema = z.object({
 });
 export type QuerySpec = z.infer<typeof querySchema>;
 
-/** The saved visual a query is for. People who can't build reports may only ask for what it shows. */
-export const sourceSchema = z.object({ reportId: z.uuid(), pageId: id, visualId: id });
+/** Empty: the database in .env. */
+export const dataSourceIdSchema = z.uuid().nullable();
+
+/**
+ * What a query is for, which also says which database it runs on. Viewers name the saved visual, and may
+ * only ask for what it shows. Builders name the database. Answers are kept by this, so it is never left out.
+ */
+export const sourceSchema = z.union([
+  z.object({ reportId: z.uuid(), pageId: id, visualId: id }),
+  z.object({ dataSourceId: dataSourceIdSchema }),
+], "Reload the page. It doesn't say which database it is for.");
+export type VisualSource = { reportId: string; pageId: string; visualId: string };
 export type Source = z.infer<typeof sourceSchema>;
 
 /** Report pages are designed at this size and scaled to fit the screen. */

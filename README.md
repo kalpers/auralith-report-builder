@@ -10,7 +10,7 @@ Needs Node 26 and Docker.
 
 ```
 npm ci
-npm run env:create            # makes .env with random local passwords
+npm run env:create            # makes .env with random local passwords, or adds a key that is missing
 docker compose up -d --wait   # PostgreSQL 17 on port 5435
 npm run db:setup              # report storage, sample data and a sample report
 npm run admin:link -- --email you@example.com --name "Your Name"   # a link to choose your password
@@ -20,6 +20,8 @@ npm run dev                   # http://localhost:3300
 The first administrator becomes the owner of the reports made before there were accounts. Locked out? Run `admin:link` again with the same address.
 
 `db:setup` is safe to repeat. It replaces the sample data and leaves reports alone.
+
+Updating from an earlier version? Run `npm run env:create` and then `npm run db:setup`.
 
 ### Try it in Docker
 
@@ -33,9 +35,9 @@ npm run docker:stop    # stops the app and leaves PostgreSQL running
 
 It needs `.env` but not `npm ci`. Run `docker:up` again after changing the code. If it doesn't start, look at `docker compose logs setup app`.
 
-### Report on your own database
+### Report on your own databases
 
-Set `DATA_DATABASE_URL` in `.env` to it, and restart. Use a role that can only read:
+Administrators add them on the Databases page. The connection is tried before it is saved. Use a role that can only read:
 
 ```sql
 create role report_reader login password '...';
@@ -45,7 +47,12 @@ grant select on all tables in schema public to report_reader;
 
 In Docker, `127.0.0.1` means the container. For a database on this computer, use `host.docker.internal` as its address.
 
-The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them.
+- The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them.
+- **Every builder can read everything in every database you add.** Give the role only what builders may see. Viewers only see the reports shared with them.
+- You choose the database when you make a report, and the report keeps it. One report can't combine databases.
+- The database in `.env` (`DATA_DATABASE_URL`) is always there too. To replace the sample with your own, change it and restart.
+- Passwords are stored encrypted with `DATA_SOURCE_KEY` from `.env`, and are never shown again. Without that key they can't be read, and an administrator has to enter each one again.
+- Turn on encryption for a database on another computer. Only "check the server's certificate" also protects against someone who pretends to be that server.
 
 ### Let others in
 
@@ -62,8 +69,8 @@ npm run restore -- backups/<file>.dump      # puts them back
 ```
 
 - Make a backup before each update of the app, and keep copies on another disk. Nothing makes or deletes backups for you.
-- The file holds email addresses, password hashes and filter values. It isn't encrypted, so keep it as safe as the database. Only restore files you made yourself: restoring runs what is in them.
-- It doesn't hold `.env` or the data you report on. Back up your own database separately.
+- The file holds email addresses, password hashes, encrypted database passwords and filter values. It isn't encrypted, so keep it as safe as the database. Only restore files you made yourself: restoring runs what is in them.
+- It doesn't hold `.env` or the data you report on. Keep a copy of `DATA_SOURCE_KEY` too, but somewhere else: together they give access to your databases. Back up your own database separately.
 - A restore replaces everything, so later changes to passwords, roles and turned-off accounts are gone too. Everyone has to sign in again, and unused invitations need a new link.
 - The data a restore replaces is first saved as `backups/before-restore-<time>.dump`. Restore that file to undo it. If a restore fails, nothing changes.
 - For a new computer: follow Start up to `docker compose up`, then run `restore` in place of `db:setup`. To get the sample data as well, run `db:setup` after it.
@@ -85,8 +92,8 @@ An unexpected error shows the person a code. Search for that code in `logs/error
 | Role | |
 |---|---|
 | **Viewer** | Opens reports shared with them, and can filter, drill down, explain changes and download what they show |
-| **Builder** | Makes and shares reports. Can query everything the report database role can read. |
-| **Administrator** | A builder who also manages people. Doesn't see private reports. Can take over the reports of an account that is turned off or is a viewer. |
+| **Builder** | Makes and shares reports. Can query everything in every database that was added. |
+| **Administrator** | A builder who also manages people and databases. Doesn't see private reports. Can take over the reports of an account that is turned off or is a viewer. |
 
 New reports are private. The owner can share one with people or with everyone, to view or to edit. Only the owner can share or delete it.
 
@@ -110,7 +117,7 @@ Viewers are held to the report by the server. A query has to name a saved visual
 ```text
 Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as validated JSON
                           |
-                          +------> your database      SELECT only, 15 second limit
+                          +------> your databases     SELECT only, 15 second limit
 ```
 
 | Folder | Holds |
@@ -119,6 +126,7 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
+| `src/modules/sources` | The databases people report on, and their passwords |
 | `src/http` | Sessions, the error log, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
 | `src/components/designer` | The designer |
@@ -131,6 +139,7 @@ Decisions worth knowing:
 - **Filters never lie.** When a filter can't reach a value, the visual says so.
 - **One axis for each unit.** Values in different units get separate panels, never a second axis.
 - **Accounts.** Passwords are hashed with Argon2id. Sessions and links are random, and only their hashes are stored. A hidden report answers the same as a missing one.
+- **Databases never mix.** Every question to the server names its database or its saved visual, and answers are kept by that.
 - **Safe SQL.** Names come only from the model and filter values are always parameters. The connection is read only, and the role should be too.
 
 ## Check

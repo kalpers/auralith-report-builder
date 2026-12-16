@@ -11,4 +11,5 @@ await resetTestDatabase(appUrl, TEST_DATABASE);
 
 vi.stubEnv("APP_DATABASE_URL", testDatabaseUrl(appUrl, TEST_DATABASE));
 vi.stubEnv("ERROR_LOG", "test-results/integration-errors.log");
+vi.stubEnv("DATA_SOURCE_KEY", "ab".repeat(32));
 vi.stubEnv("APP_BASE_URL", "http://localhost:3300");

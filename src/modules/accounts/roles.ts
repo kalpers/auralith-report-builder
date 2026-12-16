@@ -5,7 +5,7 @@ export type Role = (typeof ROLES)[number];
 export const EVERYONE = ["none", "view", "edit"] as const;
 export type Everyone = (typeof EVERYONE)[number];
 
-/** Builders can query everything the data role can read. Viewers only see reports shared with them. */
+/** Builders can query everything in every data source. Viewers only see reports shared with them. */
 export const canBuild = (person: { role: Role }) => person.role !== "viewer";
 export const isAdmin = (person: { role: Role }) => person.role === "admin";
 

@@ -6,7 +6,7 @@ import type { Person } from "@/modules/accounts/sign-in";
 import { SignOutButton } from "./account-forms";
 import { LogoGlyph } from "./logo";
 
-export function AppHeader({ person, here }: { person: Person; here: "reports" | "people" | "account" }) {
+export function AppHeader({ person, here }: { person: Person; here: "reports" | "databases" | "people" | "account" }) {
   const item = (href: string, name: string, key: typeof here) => (
     <Link href={href} aria-current={here === key ? "page" : undefined} className={`rounded-md px-3 py-1.5 text-sm ${here === key ? "bg-accent-soft font-medium" : "text-muted hover:bg-hover"}`}>
       {name}
@@ -18,6 +18,7 @@ export function AppHeader({ person, here }: { person: Person; here: "reports" | 
         <p className="mr-auto flex items-center gap-2.5 font-semibold tracking-tight"><LogoGlyph /> Auralith Report Builder</p>
         <nav aria-label="Main" className="flex gap-1">
           {item("/", "Reports", "reports")}
+          {isAdmin(person) && item("/databases", "Databases", "databases")}
           {isAdmin(person) && item("/people", "People", "people")}
           {item("/account", person.name, "account")}
         </nav>

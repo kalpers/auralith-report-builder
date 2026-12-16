@@ -17,7 +17,7 @@ async function main() {
   await resetTestDatabase(loadEnvConfig(process.cwd()).combinedEnv.APP_DATABASE_URL!, E2E_DATABASE);
   const link = await administratorLink({ email: ADMIN.email, name: ADMIN.name });
   const session = await redeemLink(link!.split("/").at(-1)!, ADMIN.password);
-  await createReport((await personForSession(session))!, "Furniture sales", sampleReport());
+  await createReport((await personForSession(session))!, "Furniture sales", null, sampleReport());
 }
 
 main().finally(closeConnections);

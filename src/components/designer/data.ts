@@ -2,9 +2,11 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 
+import type { Source } from "@/modules/reports/definition";
+
 type Entry = { data?: unknown; error?: string };
 
-/** Answers already fetched, so visuals that ask the same thing share one request. */
+/** Answers already fetched, so visuals that ask the same thing share one request. They outlive the page, so a question includes its source. */
 const cache = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 const MOST_ENTRIES = 300;
@@ -61,7 +63,7 @@ export type Loaded<Result, Extra> = {
   loading: boolean;
 };
 
-export function useData<Result, Extra = undefined>(path: string, body: unknown, extra: Extra): Loaded<Result, Extra> {
+export function useData<Result, Extra = undefined>(path: string, body: ({ source: Source } & Record<string, unknown>) | undefined, extra: Extra): Loaded<Result, Extra> {
   const key = body === undefined ? "" : `${path} ${JSON.stringify(body)}`;
   const entry = useSyncExternalStore(subscribe, () => cache.get(key), () => undefined);
   useEffect(() => {

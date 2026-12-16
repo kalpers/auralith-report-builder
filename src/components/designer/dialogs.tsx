@@ -21,13 +21,14 @@ const written = (name: string) => (PLAIN_NAME.test(name) ? name : `"${name.repla
 type MeasureProps = {
   model: Model;
   measures: Measure[];
+  source: Source;
   measure?: Measure;
   onSave: (measure: Measure) => void;
   onDelete: (measure: Measure) => void;
   onClose: () => void;
 };
 
-export function MeasureDialog({ model, measures, measure, onSave, onDelete, onClose }: MeasureProps) {
+export function MeasureDialog({ model, measures, source, measure, onSave, onDelete, onClose }: MeasureProps) {
   const [draft, setDraft] = useState<Measure>(() => measure ?? { id: newId(), name: "", formula: "", format: "number" });
   const box = useRef<HTMLTextAreaElement>(null);
   const problem = checkMeasure(model, measures, draft);
@@ -37,7 +38,7 @@ export function MeasureDialog({ model, measures, measure, onSave, onDelete, onCl
   const preview = useData<QueryResult>(
     "/api/query",
     valid
-      ? { dimensions: [], values: [{ type: "measure", id: settled.id }], filters: [], measures: [...measures.filter((item) => item.id !== settled.id), settled], sort: "category", limit: 1 }
+      ? { dimensions: [], values: [{ type: "measure", id: settled.id }], filters: [], measures: [...measures.filter((item) => item.id !== settled.id), settled], sort: "category", limit: 1, source }
       : undefined,
     undefined,
   );
@@ -131,10 +132,11 @@ export function MeasureDialog({ model, measures, measure, onSave, onDelete, onCl
   );
 }
 
-type QueryProps = { model: Model; measures: Measure[]; visual: Visual; drill: DrillPath; filters: Filter[]; onClose: () => void };
+type QueryProps = { model: Model; measures: Measure[]; visual: Visual; drill: DrillPath; filters: Filter[]; source: Source; onClose: () => void };
 
-export function SqlDialog({ model, measures, visual, drill, filters, onClose }: QueryProps) {
-  const { shown, error } = useData<QueryResult>("/api/query", visualQuery(model, visual, drill, filters, measures), undefined);
+export function SqlDialog({ model, measures, visual, drill, filters, source, onClose }: QueryProps) {
+  const spec = visualQuery(model, visual, drill, filters, measures);
+  const { shown, error } = useData<QueryResult>("/api/query", spec && { ...spec, source }, undefined);
   const [copied, setCopied] = useState(false);
   const result = shown?.data;
   return (
@@ -157,7 +159,7 @@ export function SqlDialog({ model, measures, visual, drill, filters, onClose }: 
   );
 }
 
-type ExplainProps = QueryProps & { selection?: Filter[]; source?: Source; onAdd?: (visual: Visual) => void };
+type ExplainProps = QueryProps & { selection?: Filter[]; onAdd?: (visual: Visual) => void };
 
 /** Says what drove a change between one period and the one before. */
 export function ExplainDialog({ model, measures, visual, drill, filters, selection, source, onAdd, onClose }: ExplainProps) {

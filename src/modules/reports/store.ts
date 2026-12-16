@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { appDb } from "@/db";
-import { reports, reportShares, users } from "@/db/schema";
+import { dataSources, reports, reportShares, users } from "@/db/schema";
 import { HttpError, noReport } from "@/http/errors";
 import { accessTo, canBuild, type Access, type Everyone } from "@/modules/accounts/roles";
 import type { Person } from "@/modules/accounts/sign-in";
 import { ReportError } from "@/modules/query/formula";
+import { findSource } from "@/modules/sources/sources";
 
 import { emptyDefinition, type ReportDefinition } from "./definition";
 
@@ -14,12 +15,13 @@ const ownShare = (person: Person) => and(eq(reportShares.reportId, reports.id), 
 /** The reports a person may open, newest first. */
 export async function listReports(person: Person) {
   const rows = await appDb()
-    .select({ report: reports, canEdit: reportShares.canEdit, owner: users.name })
+    .select({ report: reports, canEdit: reportShares.canEdit, owner: users.name, dataSource: dataSources.name })
     .from(reports)
     .leftJoin(reportShares, ownShare(person))
     .leftJoin(users, eq(users.id, reports.ownerId))
+    .leftJoin(dataSources, eq(dataSources.id, reports.dataSourceId))
     .orderBy(desc(reports.updatedAt));
-  return rows.flatMap(({ report, canEdit, owner }) => {
+  return rows.flatMap(({ report, canEdit, owner, dataSource }) => {
     const access = accessTo(person, { ...report, canEdit });
     if (!access) return [];
     return [{
@@ -30,6 +32,8 @@ export async function listReports(person: Person) {
       visuals: report.definition.pages.reduce((count, page) => count + page.visuals.length, 0),
       access,
       owner: report.ownerId === person.id ? undefined : (owner ?? undefined),
+      /** Empty: the database in .env. Viewers don't learn where the data is. */
+      dataSource: canBuild(person) ? (dataSource ?? undefined) : undefined,
     }];
   });
 }
@@ -51,9 +55,10 @@ export async function getReport(person: Person, id: string, needed: Access = "vi
   return { ...row.report, access };
 }
 
-export async function createReport(person: Person, name: string, definition: ReportDefinition = emptyDefinition()) {
+export async function createReport(person: Person, name: string, dataSourceId: string | null, definition: ReportDefinition = emptyDefinition()) {
   if (!canBuild(person)) throw new HttpError(403, "Your account can view reports, but not make them.");
-  const [report] = await appDb().insert(reports).values({ name, definition, ownerId: person.id }).returning({ id: reports.id });
+  if (dataSourceId) await findSource(dataSourceId);
+  const [report] = await appDb().insert(reports).values({ name, definition, dataSourceId, ownerId: person.id }).returning({ id: reports.id });
   return report!.id;
 }
 
