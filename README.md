@@ -54,6 +54,22 @@ The fields come from the tables and views this role can read. Tables can be comb
 3. Build and start it with `npm run build` and `npm start`.
 4. Invite people on the People page. It makes a link for you to send, because the app doesn't send email.
 
+### Back up and restore
+
+```
+npm run backup                              # saves all accounts and reports to a new file in backups/
+npm run restore -- backups/<file>.dump      # puts them back
+```
+
+- Make a backup before each update of the app, and keep copies on another disk. Nothing makes or deletes backups for you.
+- The file holds email addresses, password hashes and filter values. It isn't encrypted, so keep it as safe as the database. Only restore files you made yourself: restoring runs what is in them.
+- It doesn't hold `.env` or the data you report on. Back up your own database separately.
+- A restore replaces everything, so later changes to passwords, roles and turned-off accounts are gone too. Everyone has to sign in again, and unused invitations need a new link.
+- The data a restore replaces is first saved as `backups/before-restore-<time>.dump`. Restore that file to undo it. If a restore fails, nothing changes.
+- For a new computer: follow Start up to `docker compose up`, then run `restore` in place of `db:setup`. To get the sample data as well, run `db:setup` after it.
+
+Both run inside the PostgreSQL container, so they only work when your reports are stored there. You can keep using the app during a backup. During a restore, changes people are still making can be lost.
+
 ## Who can do what
 
 | Role | |
@@ -96,7 +112,7 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 | `src/http` | Sessions, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
 | `src/components/designer` | The designer |
-| `src/db`, `src/cli` | Connections, schema, sample data, setup |
+| `src/db`, `src/cli` | Connections, schema, sample data, setup, backup and restore |
 
 Decisions worth knowing:
 
