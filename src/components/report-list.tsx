@@ -1,0 +1,82 @@
+"use client";
+
+import { Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import type { Access } from "@/modules/accounts/roles";
+
+import { post } from "./designer/data";
+
+type Item = { id: string; name: string; updatedAt: string; pages: number; visuals: number; access: Access; owner?: string };
+
+const count = (number: number, word: string) => `${number} ${word}${number === 1 ? "" : "s"}`;
+
+export function ReportList({ reports, canCreate }: { reports: Item[]; canCreate: boolean }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await action();
+    } catch (problem) {
+      setError((problem as Error).message);
+    }
+    setBusy(false);
+  };
+  const create = () =>
+    run(async () => {
+      const { id } = await post<{ id: string }>("/api/reports", { name: "Untitled report" });
+      router.push(`/reports/${id}`);
+    });
+  const remove = (report: Item) => {
+    if (!confirm(`Delete "${report.name}"? This can't be undone.`)) return;
+    void run(async () => {
+      await post(`/api/reports/${report.id}`, undefined, "DELETE");
+      router.refresh();
+    });
+  };
+
+  return (
+    <>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>
+        {canCreate && (
+          <button type="button" className="button-primary" onClick={create} disabled={busy}>
+            <Plus size={16} aria-hidden /> New report
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="mb-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+      {reports.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-line px-6 py-16 text-center text-muted">
+          {canCreate ? "No reports yet. Make one and drag your data onto the page." : "No reports have been shared with you yet."}
+        </p>
+      ) : (
+        <ul className="divide-y divide-line rounded-lg border border-line">
+          {reports.map((report) => (
+            <li key={report.id} className="flex items-center gap-2 pr-3 hover:bg-hover/50">
+              <Link href={`/reports/${report.id}`} className="min-w-0 flex-1 px-4 py-3.5">
+                <span className="block truncate font-medium">{report.name}</span>
+                <span className="text-sm text-muted" suppressHydrationWarning>
+                  {count(report.pages, "page")}, {count(report.visuals, "visual")}. Changed{" "}
+                  {new Date(report.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  {report.owner && `. Shared by ${report.owner}`}
+                </span>
+              </Link>
+              {report.access === "owner" && (
+                <button type="button" className="icon-button" aria-label={`Delete ${report.name}`} onClick={() => remove(report)} disabled={busy}>
+                  <Trash2 size={16} aria-hidden />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

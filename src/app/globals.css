@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+/* The design tokens of the Auralith family. Each holds its light and dark value. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --color-canvas: light-dark(#ffffff, #151817);
+  --color-sidebar: light-dark(#f6f5f2, #1b1f1e);
+  --color-raised: light-dark(#ffffff, #212625);
+  --color-hover: light-dark(#ebe9e4, #2a302e);
+  --color-fg: light-dark(#1d2120, #e6e9e7);
+  --color-muted: light-dark(#585e5b, #a3aaa6);
+  --color-line: light-dark(#dedad3, #333a37);
+  --color-control: light-dark(#868279, #737b77);
+  --color-accent: light-dark(#0f6b66, #5ec2b9);
+  --color-accent-hover: light-dark(#0a5450, #82d4cc);
+  --color-on-accent: light-dark(#ffffff, #0b1a18);
+  --color-accent-soft: light-dark(#e2f0ee, #1b3532);
+  --color-link: light-dark(#0f6b66, #6dccc3);
+  --color-focus: light-dark(#0f6b66, #82d4cc);
+  --color-success: light-dark(#05603a, #6fd69a);
+  --color-success-soft: light-dark(#dcf5e6, #133b26);
+  --color-warning: light-dark(#8a4108, #f3bb6b);
+  --color-warning-soft: light-dark(#fdf0d8, #3d2c0d);
+  --color-danger: light-dark(#b42318, #ff8f84);
+  --color-danger-soft: light-dark(#fde6e3, #45201c);
+  --color-info: light-dark(#1849a9, #8ab8ff);
+  --color-info-soft: light-dark(#e1edfd, #172d4d);
+
+  --font-sans: system-ui, "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Noto Sans",
+    "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Noto Sans Mono",
+    "Liberation Mono", monospace;
+}
+
+:root {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    background: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+    border-radius: 3px;
+  }
+  ::selection {
+    background: var(--color-accent-soft);
+  }
+}
+
+@layer components {
+  .button {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-line bg-raised px-3 text-sm font-medium whitespace-nowrap hover:bg-hover disabled:opacity-40;
+  }
+  .button-primary {
+    @apply inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-accent px-3 text-sm font-medium whitespace-nowrap text-on-accent hover:bg-accent-hover disabled:opacity-40;
+  }
+  .icon-button {
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-hover hover:text-fg disabled:opacity-35 disabled:hover:bg-transparent;
+  }
+  .input {
+    @apply h-8 w-full min-w-0 rounded-md border border-control/60 bg-canvas px-2 text-sm placeholder:text-muted;
+  }
+  .heading {
+    @apply text-xs font-semibold text-muted;
+  }
+}
+
+/* Printing keeps only the report page. */
+@media print {
+  @page {
+    size: 13.6in 8in;
+    margin: 0.1in;
+  }
+  .no-print {
+    display: none !important;
+  }
+  * {
+    print-color-adjust: exact;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

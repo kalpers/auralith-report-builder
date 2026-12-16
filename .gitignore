@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.env
+*.tsbuildinfo
+coverage/
+test-results/
+.claude/
+next-env.d.ts

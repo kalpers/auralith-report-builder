@@ -1,0 +1,20 @@
+# Auralith Report Builder
+
+Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first: it has the commands, the folders and the decisions.
+
+## Rules
+- Wrong numbers are the worst bug here. A change to `src/modules/query` needs an integration test that compares with SQL written by hand.
+- Names in SQL come only from the model, through `quote()`. Values are always parameters.
+- Problems a person can fix throw `ReportError`, with a message in plain words. It is shown to them as written.
+- `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `introspect.ts` and `store.ts`.
+- React components never touch the database. `process.env` is read only in `src/config/`.
+- The report format is saved data. Additions must be optional, or raise `version` and convert old reports.
+- Chart colors are checked for color blindness as an ordered set. Don't reorder or extend them. Never use two y-axes.
+- Generated migrations only (`npm run db:generate`). Never edit one that has been applied.
+- Every API route goes through `signedIn` or `signedInWithBody`. Only signing in and opening an invitation are open. A new route needs a permission test in `tests/integration/access.test.ts`.
+- Decide access with `src/modules/accounts/roles.ts`, never by comparing role names elsewhere.
+- Viewers may only query through `limitToReport`. Anything new that reads report data must use it too.
+- Keep the app bound to 127.0.0.1, behind an HTTPS proxy when shared, and keep the checks in `src/proxy.ts`.
+
+## Conventions
+The same as the other Auralith projects: files `kebab-case.ts`, types `PascalCase`, functions `camelCase`, database `snake_case`, UUID keys, `TIMESTAMPTZ` instants. Ports: web 3300, PostgreSQL 5435. Run tests in PowerShell.

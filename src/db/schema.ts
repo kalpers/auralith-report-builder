@@ -1,0 +1,70 @@
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import type { ReportDefinition } from "@/modules/reports/definition";
+
+import { EVERYONE, ROLES } from "../modules/accounts/roles";
+
+const instant = (name: string) => timestamp(name, { withTimezone: true });
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Always lowercase. */
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  role: text("role", { enum: ROLES }).notNull(),
+  /** Empty until the person opens their invitation. */
+  passwordHash: text("password_hash"),
+  disabledAt: instant("disabled_at"),
+  createdAt: instant("created_at").notNull().defaultNow(),
+});
+
+/** Links to choose a password, for an invitation or a reset. Each person has one at most. */
+export const accountLinks = pgTable("account_links", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: instant("expires_at").notNull(),
+});
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: instant("expires_at").notNull(),
+  },
+  (table) => [index("sessions_user_id_idx").on(table.userId)],
+);
+
+export const signInFailures = pgTable(
+  "sign_in_failures",
+  { id: uuid("id").primaryKey().defaultRandom(), email: text("email").notNull(), at: instant("at").notNull().defaultNow() },
+  (table) => [index("sign_in_failures_email_at_idx").on(table.email, table.at)],
+);
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    definition: jsonb("definition").$type<ReportDefinition>().notNull(),
+    /** Goes up by one on each save, so a save based on an old copy is refused. */
+    revision: integer("revision").notNull().default(1),
+    /** Empty only for reports made before the first account. The first administrator gets those. */
+    ownerId: uuid("owner_id").references(() => users.id),
+    /** What everyone with an account may do. */
+    everyone: text("everyone", { enum: EVERYONE }).notNull().default("none"),
+    createdAt: instant("created_at").notNull().defaultNow(),
+    updatedAt: instant("updated_at").notNull().defaultNow(),
+  },
+  (table) => [index("reports_updated_at_idx").on(table.updatedAt), index("reports_owner_id_idx").on(table.ownerId)],
+);
+
+export const reportShares = pgTable(
+  "report_shares",
+  {
+    reportId: uuid("report_id").notNull().references(() => reports.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    canEdit: boolean("can_edit").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.reportId, table.userId] }), index("report_shares_user_id_idx").on(table.userId)],
+);

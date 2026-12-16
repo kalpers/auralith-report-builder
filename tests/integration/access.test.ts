@@ -1,0 +1,241 @@
+/// <reference types="vite/client" />
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { appDb, closeConnections, dataSql } from "@/db";
+import { accountLinks, reports, sessions, users } from "@/db/schema";
+import { administratorLink, changePerson, invite, newLink, takeOverReports } from "@/modules/accounts/people";
+import type { Role } from "@/modules/accounts/roles";
+import { changePassword, personForLink, personForSession, redeemLink, signIn } from "@/modules/accounts/sign-in";
+import type { Filter, ReportDefinition, Visual } from "@/modules/reports/definition";
+import { sampleReport } from "@/modules/reports/sample";
+
+/** Calls the real routes, with a pretend browser that holds one session cookie. */
+const jar = vi.hoisted(() => ({ value: undefined as string | undefined }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => (jar.value ? { value: jar.value } : undefined),
+    set: (_name: string, value: string) => { jar.value = value || undefined; },
+  }),
+}));
+
+type Handler = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
+const modules = import.meta.glob<Record<string, Handler>>("../../src/app/api/**/route.ts");
+const load = (route: string) => modules[`../../src/app/api/${route}/route.ts`]!();
+const MISSING = "00000000-0000-4000-8000-000000000000";
+const PASSWORD = "wooden lamp by the sea";
+
+async function call(session: string | undefined, method: string, route: string, body?: unknown, id: string = MISSING) {
+  const handlers = await load(route);
+  jar.value = session;
+  const request = new Request("http://localhost:3300/", { method, ...(method !== "GET" && { body: JSON.stringify(body ?? {}) }) });
+  const response = await handlers[method]!(request, { params: Promise.resolve({ id }) });
+  return { status: response.status, json: await response.json() };
+}
+
+const secretIn = (link: string) => link.split("/").at(-1)!;
+const people = {} as Record<"admin" | "owner" | "editor" | "reader" | "viewer" | "stranger", { id: string; session: string }>;
+
+async function join(name: keyof typeof people, role: Role) {
+  const email = `${name}@example.test`;
+  const link = name === "admin" ? (await administratorLink({ email, name }))! : await invite({ email, name, role });
+  const session = await redeemLink(secretIn(link), PASSWORD);
+  people[name] = { id: (await personForSession(session))!.id, session };
+}
+
+let report: string;
+const definition: ReportDefinition = sampleReport();
+const west: Filter = { field: { table: "sales.regions", column: "region" }, test: { op: "in", values: ["West"] } };
+
+beforeAll(async () => {
+  await appDb().insert(reports).values({ name: "From before accounts", definition });
+  await join("admin", "admin");
+  await join("owner", "builder");
+  await join("editor", "builder");
+  await join("reader", "builder");
+  await join("viewer", "viewer");
+  await join("stranger", "viewer");
+  report = (await call(people.owner.session, "POST", "reports", { name: "Shared" })).json.id;
+  await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "Shared", definition }, report);
+  const shared = await call(people.owner.session, "PUT", "reports/[id]/shares", {
+    everyone: "none",
+    shares: [
+      { userId: people.editor.id, canEdit: true },
+      { userId: people.reader.id, canEdit: false },
+      { userId: people.viewer.id, canEdit: true },
+    ],
+  }, report);
+  expect(shared.status).toBe(200);
+});
+
+afterAll(closeConnections);
+
+describe("every route", () => {
+  const routes = Object.keys(modules).map((file) => file.replace("../../src/app/api/", "").replace("/route.ts", ""));
+  const open = ["POST session", "POST welcome"];
+
+  it("refuses people who aren't signed in", async () => {
+    expect(routes.length).toBeGreaterThan(9);
+    for (const route of routes) {
+      const handlers = await load(route);
+      for (const method of Object.keys(handlers)) {
+        if (open.includes(`${method} ${route}`)) continue;
+        expect((await call(undefined, method, route)).status, `${method} ${route}`).toBe(401);
+        expect((await call("made-up", method, route)).status, `${method} ${route}`).toBe(401);
+      }
+    }
+  });
+
+  it("keeps people management to administrators", async () => {
+    for (const [method, route] of [["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
+      expect((await call(people.owner.session, method, route, {}, people.admin.id)).status, route).toBe(403);
+      expect((await call(people.viewer.session, method, route, {}, people.admin.id)).status, route).toBe(403);
+    }
+  });
+});
+
+describe("reports", () => {
+  const save = { revision: -1, name: "Changed", definition };
+  const sharing = { everyone: "view", shares: [] };
+  // A stale revision tells "may save" (409) from "may not" (403, 404) without changing anything.
+  it.each([
+    ["admin", 404, 404], ["stranger", 404, 404], ["reader", 403, 403], ["viewer", 403, 403], ["editor", 409, 403], ["owner", 409, 200],
+  ] as const)("%s", async (name, saving, reading) => {
+    const { session } = people[name];
+    expect((await call(session, "PUT", "reports/[id]", save, report)).status).toBe(saving);
+    expect((await call(session, "GET", "reports/[id]/shares", undefined, report)).status).toBe(reading);
+    if (name === "owner") return;
+    expect((await call(session, "PUT", "reports/[id]/shares", sharing, report)).status).toBe(reading);
+    expect((await call(session, "DELETE", "reports/[id]", undefined, report)).status).toBe(reading);
+  });
+
+  it("answers the same for a hidden report and a missing one", async () => {
+    expect(await call(people.stranger.session, "DELETE", "reports/[id]", {}, report)).toEqual(await call(people.stranger.session, "DELETE", "reports/[id]", {}, MISSING));
+  });
+
+  it("lets only builders make reports", async () => {
+    expect((await call(people.viewer.session, "POST", "reports", { name: "Mine" })).status).toBe(403);
+  });
+
+  it("gives reports from before accounts to the first administrator", async () => {
+    const [old] = await appDb().select().from(reports).where(eq(reports.name, "From before accounts"));
+    expect(old!.ownerId).toBe(people.admin.id);
+  });
+});
+
+describe("what a viewer can read", () => {
+  const revenue = { type: "measure" as const, id: "revenue" };
+  const page = definition.pages.find((item) => item.visuals.some((visual) => visual.type !== "slicer" && visual.category.length && visual.values.length))!;
+  const visual: Visual = page.visuals.find((item) => item.type !== "slicer" && item.category.length && item.values.length)!;
+  const source = () => ({ reportId: report, pageId: page.id, visualId: visual.id });
+  const spec = (rest: object = {}) => ({
+    dimensions: [visual.category[0]!], values: visual.values, filters: [], measures: definition.measures, sort: "category", limit: 1000, source: source(), ...rest,
+  });
+  const ask = (body: object, session = people.viewer.session) => call(session, "POST", "query", body);
+
+  it("sees the shared visual, with the same numbers as the owner and no SQL", async () => {
+    const mine = await ask(spec());
+    const owners = await ask(spec({ source: undefined }), people.owner.session);
+    expect(mine.status).toBe(200);
+    expect(mine.json.rows.length).toBeGreaterThan(0);
+    expect(mine.json.rows).toEqual(owners.json.rows);
+    expect(mine.json).toMatchObject({ sql: "", params: [] });
+  });
+
+  it("can't ask for anything else", async () => {
+    const email = { table: "sales.customers", column: "name" };
+    expect((await ask(spec({ source: undefined }))).status).toBe(403);
+    expect((await ask(spec({ dimensions: [email] }))).status).toBe(403);
+    expect((await ask(spec({ values: [{ type: "column", table: "sales.orders", column: "id", agg: "count" }] }))).status).toBe(403);
+    expect((await ask(spec({ filters: [{ field: email, test: { op: "contains", text: "a" } }] }))).status).toBe(403);
+    expect((await ask(spec({ source: { ...source(), visualId: "other" } }))).status).toBe(403);
+    expect((await ask(spec(), people.stranger.session)).status).toBe(404);
+    expect((await call(people.viewer.session, "POST", "model")).status).toBe(403);
+    const explain = { value: visual.values[0], field: { ...email, grain: "month" }, period: "2026-01-01", filters: [], measures: [] };
+    expect((await call(people.viewer.session, "POST", "explain", explain)).status).toBe(403);
+    expect((await call(people.viewer.session, "POST", "explain", { ...explain, source: source() })).status).toBe(403);
+  });
+
+  it("gets the saved measures and filters, whatever the browser sends", async () => {
+    const filtered: ReportDefinition = { ...definition, pages: definition.pages.map((item) => (item.id === page.id ? { ...item, filters: [west] } : item)) };
+    const { json } = await call(people.owner.session, "POST", "reports", { name: "West only" });
+    await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "West only", definition: filtered }, json.id);
+    await call(people.owner.session, "PUT", "reports/[id]/shares", { everyone: "view", shares: [] }, json.id);
+
+    const changed = definition.measures.map((item) => ({ ...item, formula: "COUNT(customers)" }));
+    const body = spec({ measures: changed, source: { ...source(), reportId: json.id } });
+    const mine = await ask(body);
+    const total = (rows: unknown[][]) => rows.reduce((sum, row) => sum + Number(row.at(-1)), 0);
+    const westOnly = await ask(spec({ source: undefined, filters: [west] }), people.owner.session);
+    const all = await ask(spec({ source: undefined }), people.owner.session);
+    expect(mine.status).toBe(200);
+    expect(total(mine.json.rows)).toBeCloseTo(total(westOnly.json.rows), 2);
+    expect(total(mine.json.rows)).not.toBeCloseTo(total(all.json.rows), 2);
+
+    // And against SQL written by hand, for the revenue of the West.
+    const card: Visual = { ...visual, id: "card", type: "card", category: [], series: [], values: [revenue], filters: [] };
+    const withCard = { ...filtered, pages: filtered.pages.map((item) => (item.id === page.id ? { ...item, visuals: [...item.visuals, card] } : item)) };
+    await call(people.owner.session, "PUT", "reports/[id]", { revision: 2, name: "West only", definition: withCard }, json.id);
+    const one = await ask(spec({ dimensions: [], values: [revenue], source: { reportId: json.id, pageId: page.id, visualId: "card" } }));
+    const [hand] = await dataSql()`
+      select sum(i.quantity * i.unit_price * (1 - i.discount))::float8 as revenue from sales.order_items i
+      join sales.orders o on o.id = i.order_id join sales.customers c on c.id = o.customer_id
+      join sales.regions r on r.id = c.region_id where r.region = 'West' `;
+    expect(Number(one.json.rows[0][0])).toBeCloseTo(Number(hand!.revenue), 2);
+  });
+});
+
+describe("accounts", () => {
+  const email = "guess@example.test";
+
+  it("takes an invitation once, and only stores hashes", async () => {
+    const secret = secretIn(await invite({ email, name: "Guess", role: "viewer" }));
+    const session = await redeemLink(secret, PASSWORD);
+    await expect(redeemLink(secret, PASSWORD)).rejects.toThrow("used");
+    const stored = JSON.stringify([await appDb().select().from(sessions), await appDb().select().from(users), await appDb().select().from(accountLinks)]);
+    for (const text of [session, secret, PASSWORD]) expect(stored).not.toContain(text);
+  });
+
+  it("refuses a link that has run out, and replaces old links", async () => {
+    const { id } = people.stranger;
+    const first = secretIn(await newLink(id));
+    const second = secretIn(await newLink(id));
+    expect(await personForLink(first)).toBeUndefined();
+    expect(await personForLink(second)).toBeDefined();
+    await appDb().update(accountLinks).set({ expiresAt: new Date(0) }).where(eq(accountLinks.userId, id));
+    await expect(redeemLink(second, PASSWORD)).rejects.toThrow("run out");
+  });
+
+  it("changing a password ends the other sessions", async () => {
+    const [one, two] = [await signIn(email, PASSWORD), await signIn(email, PASSWORD)];
+    const person = (await personForSession(one))!;
+    await expect(changePassword(person, one, "wrong", "a different lamp entirely")).rejects.toThrow("wrong");
+    await changePassword(person, one, PASSWORD, "a different lamp entirely");
+    expect(await personForSession(one)).toBeDefined();
+    expect(await personForSession(two)).toBeUndefined();
+  });
+
+  it("stops guessing, even when the tries come together", async () => {
+    const answers = await Promise.all(Array.from({ length: 16 }, () => signIn(email, "wrong").catch((error: { status: number }) => error.status)));
+    expect(answers.filter((status) => status === 401).length).toBeLessThanOrEqual(10);
+    await expect(signIn(email, "a different lamp entirely")).rejects.toMatchObject({ status: 429 });
+    await expect(signIn("nobody@example.test", "wrong")).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("turning an account off takes effect at once, and its reports can be taken over", async () => {
+    await expect(takeOverReports(people.owner.id, people.admin.id)).rejects.toThrow("turned-off");
+    await changePerson(people.owner.id, { disabled: true });
+    expect((await call(people.owner.session, "POST", "reports", { name: "No" })).status).toBe(401);
+    await expect(signIn("owner@example.test", PASSWORD)).rejects.toMatchObject({ status: 401 });
+    await takeOverReports(people.owner.id, people.admin.id);
+    expect((await call(people.admin.session, "GET", "reports/[id]/shares", undefined, report)).status).toBe(200);
+  });
+
+  it("always keeps one administrator", async () => {
+    await expect(changePerson(people.admin.id, { role: "viewer" })).rejects.toThrow("at least one");
+    await expect(changePerson(people.admin.id, { disabled: true })).rejects.toThrow("at least one");
+    expect(await administratorLink({ email: "second@example.test", name: "Second" })).toBeUndefined();
+    expect(await administratorLink({ email: "viewer@example.test", name: "Viewer" })).toBeUndefined();
+    expect(await administratorLink({ email: "admin@example.test" })).toContain("http://localhost:3300/welcome/");
+  });
+});
