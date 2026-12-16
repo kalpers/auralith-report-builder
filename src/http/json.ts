@@ -4,20 +4,22 @@ import { z } from "zod";
 import type { Person } from "@/modules/accounts/sign-in";
 import { ReportError } from "@/modules/query/formula";
 
+import { isUnreachable, logError } from "./error-log";
 import { HttpError, noReport } from "./errors";
 import { requirePerson } from "./session";
 
 const MAX_BODY = 2_000_000;
 
-/** Runs a route. Problems the person can fix come back with a message; others only say something went wrong. */
-async function respond(handle: () => Promise<unknown>) {
+/** Runs a route. Problems the person can fix come back with a message; others are logged, and come back with a code to find them by. */
+async function respond(request: Request, handle: () => Promise<unknown>) {
   try {
     return NextResponse.json((await handle()) ?? {});
   } catch (error) {
     if (error instanceof HttpError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error instanceof ReportError) return NextResponse.json({ error: error.message }, { status: 400 });
-    console.error(error);
-    return NextResponse.json({ error: "Something went wrong on the server. Is the database running?" }, { status: 500 });
+    const code = logError(error, `${request.method} ${new URL(request.url).pathname}`);
+    const problem = isUnreachable(error) ? "The server can't reach a database. Is it running?" : "Something went wrong on the server.";
+    return NextResponse.json({ error: `${problem} If it keeps happening, give your administrator this code: ${code}` }, { status: 500 });
   }
 }
 
@@ -36,22 +38,22 @@ async function readBody<Schema extends z.ZodType>(request: Request, schema: Sche
 }
 
 /** A route for signed-in people. `allow` decides who, and runs before anything else is read. */
-export const signedIn = (handle: (person: Person) => Promise<unknown>, allow: () => Promise<Person> = requirePerson) =>
-  respond(async () => handle(await allow()));
+export const signedIn = (request: Request, handle: (person: Person) => Promise<unknown>, allow: () => Promise<Person> = requirePerson) =>
+  respond(request, async () => handle(await allow()));
 
 export const signedInWithBody = <Schema extends z.ZodType>(
   request: Request,
   schema: Schema,
   handle: (body: z.infer<Schema>, person: Person) => Promise<unknown>,
   allow: () => Promise<Person> = requirePerson,
-) => respond(async () => {
+) => respond(request, async () => {
   const person = await allow();
   return handle(await readBody(request, schema), person);
 });
 
 /** A route anyone may call: only signing in and opening an invitation. */
 export const openWithBody = <Schema extends z.ZodType>(request: Request, schema: Schema, handle: (body: z.infer<Schema>) => Promise<unknown>) =>
-  respond(async () => handle(await readBody(request, schema)));
+  respond(request, async () => handle(await readBody(request, schema)));
 
 export type IdContext = { params: Promise<{ id: string }> };
 

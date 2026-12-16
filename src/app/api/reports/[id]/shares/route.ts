@@ -9,7 +9,7 @@ const schema = z.object({
   shares: z.array(z.object({ userId: z.uuid(), canEdit: z.boolean() })).max(500),
 });
 
-export const GET = (_request: Request, context: IdContext) => signedIn(async (person) => getSharing(person, await idFrom(context)));
+export const GET = (request: Request, context: IdContext) => signedIn(request, async (person) => getSharing(person, await idFrom(context)));
 
 export const PUT = (request: Request, context: IdContext) =>
   signedInWithBody(request, schema, async (body, person) => setSharing(person, await idFrom(context), body));

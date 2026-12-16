@@ -6,6 +6,8 @@ const schema = z
     APP_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     DATA_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     APP_BASE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3300"),
+    /** The file for unexpected errors. Empty: only the terminal. */
+    ERROR_LOG: z.string().default("logs/errors.log"),
     APP_DATABASE_HOST: z.string().regex(/^[\w.-]+:\d+$/).optional(),
   })
   .transform(({ APP_DATABASE_HOST, ...settings }) => (APP_DATABASE_HOST ? { ...settings, ...reachedAt(APP_DATABASE_HOST, settings) } : settings));

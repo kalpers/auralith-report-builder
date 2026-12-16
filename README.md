@@ -70,6 +70,16 @@ npm run restore -- backups/<file>.dump      # puts them back
 
 Both run inside the PostgreSQL container, so they only work when your reports are stored there. You can keep using the app during a backup. During a restore, changes people are still making can be lost.
 
+### When something goes wrong
+
+An unexpected error shows the person a code. Search for that code in `logs/errors.log`: it says when and where the error happened, and what the database answered. In Docker, use `docker compose logs app` instead.
+
+- The log keeps the SQL, but not the values in it, email addresses or the secrets in links. Look through it before you send it to anyone, because names of tables and columns are in it.
+- The terminal, and so the Docker log, also shows Next.js's own copy of each failed page. That copy can hold values, so share the file instead.
+- It also holds the errors of failed pages. Mistakes a person can fix, such as a wrong formula, are only shown to them. Errors inside the browser aren't logged.
+- At 5 MB it moves to `errors.log.old`, which replaces the one before. You can delete both at any time.
+- To keep it elsewhere, set `ERROR_LOG` in `.env` to another file. Leave it empty to only use the terminal.
+
 ## Who can do what
 
 | Role | |
@@ -109,7 +119,7 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
-| `src/http` | Sessions, and the helpers every API route goes through |
+| `src/http` | Sessions, the error log, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
 | `src/components/designer` | The designer |
 | `src/db`, `src/cli` | Connections, schema, sample data, setup, backup and restore |

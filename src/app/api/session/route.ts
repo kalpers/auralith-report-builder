@@ -9,8 +9,8 @@ const schema = z.object({ email: z.string().trim().toLowerCase().max(254), passw
 export const POST = (request: Request) =>
   openWithBody(request, schema, async ({ email, password }) => setSession(await signIn(email, password)));
 
-export const DELETE = () =>
-  signedIn(async () => {
+export const DELETE = (request: Request) =>
+  signedIn(request, async () => {
     await signOut((await sessionSecret())!);
     await clearSession();
   });
