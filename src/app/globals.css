@@ -92,6 +92,8 @@
   /* The 1280 x 720 report page, shrunk to fit both Letter and A4. */
   .print-sheet {
     transform: none !important;
+    /* A page that was laid out for printing only may not have been measured yet. */
+    visibility: visible !important;
     zoom: 0.77;
   }
   .no-print {

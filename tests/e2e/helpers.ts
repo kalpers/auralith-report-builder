@@ -1,0 +1,29 @@
+import { expect, type Locator, type Page } from "@playwright/test";
+
+import { ADMIN } from "./settings";
+
+export async function signIn(page: Page, email = ADMIN.email, password = ADMIN.password) {
+  await page.goto("/sign-in");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
+}
+
+export async function openReport(page: Page, name: string) {
+  await page.getByRole("link", { name }).click();
+  await expect(page).toHaveURL(/\/reports\//);
+}
+
+/** Drags with the mouse, in steps, as a person would. */
+export async function drag(page: Page, from: Locator, to: Locator) {
+  const middle = async (item: Locator) => {
+    await item.scrollIntoViewIfNeeded();
+    const box = (await item.boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  await page.mouse.move(...(await middle(from)));
+  await page.mouse.down();
+  await page.mouse.move(...(await middle(to)), { steps: 12 });
+  await page.mouse.up();
+}

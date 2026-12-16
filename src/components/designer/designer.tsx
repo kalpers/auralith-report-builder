@@ -7,6 +7,7 @@ import {
 import { CopyPlus, FilterX, Moon, Pencil, Play, Plus, Printer, Redo2, Share2, Sun, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { LogoGlyph } from "@/components/logo";
 import type { Access } from "@/modules/accounts/roles";
@@ -24,6 +25,7 @@ import { FieldList } from "./field-list";
 import { newFilter } from "./filter-choice";
 import { findSpace, place, type Guide } from "./layout";
 import { ShareDialog } from "./share-dialog";
+import { isPrinting, onPrinting } from "./printing";
 import { toggleTheme, useThemeName } from "./theme";
 import { useReport, type Doc, type SaveStatus } from "./use-report";
 import { VisualFrame } from "./visual-frame";
@@ -45,16 +47,20 @@ const collide: CollisionDetection = (args) => {
   return pointerWithin(args).sort((a, b) => rank(b.id) - rank(a.id));
 };
 
-// Only on screens: a sheet of paper is often narrower than this, and printing keeps the designed layout.
+// Screens only, and never while printing: paper is often narrower than this, and keeps the designed layout.
 const NARROW = "screen and (max-width: 860px)";
 const useNarrow = () =>
   useSyncExternalStore(
     (listener) => {
       const query = matchMedia(NARROW);
       query.addEventListener("change", listener);
-      return () => query.removeEventListener("change", listener);
+      const stop = onPrinting(listener, flushSync);
+      return () => {
+        query.removeEventListener("change", listener);
+        stop();
+      };
     },
-    () => matchMedia(NARROW).matches,
+    () => !isPrinting() && matchMedia(NARROW).matches,
     () => false,
   );
 
