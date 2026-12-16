@@ -112,6 +112,9 @@ function Notes({ limited, skipped }: { limited?: number; skipped: string[] }) {
   );
 }
 
+/** Shown only on paper, when rows are left out. */
+const CutNote = () => <p className="cut-note text-xs text-muted">Not everything fits here. Download the CSV for all of it.</p>;
+
 type TableProps = BodyProps & { result: QueryResult; spec?: Spec };
 
 const filtersFor = (dimensions: ReturnType<typeof shownDimensions>, row: Cell[]): Filter[] =>
@@ -126,7 +129,8 @@ function DataTable({ visual, drill, model, measures, result, spec, selection, on
   const formats = values.map((value) => valueFormat(measures, value));
   const chosen = JSON.stringify(selection);
   return (
-    <div className="h-full overflow-auto">
+    <div data-fit className="h-full overflow-auto">
+      <CutNote />
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>
@@ -210,7 +214,8 @@ function Matrix({ visual, model, measures, result, spec, selection, onSelect }: 
   const chosen = JSON.stringify(selection);
   const head = "sticky top-0 z-10 border-b border-line bg-raised px-2 py-1.5 font-semibold whitespace-nowrap";
   return (
-    <div className="h-full overflow-auto">
+    <div data-fit className="h-full overflow-auto">
+      <CutNote />
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead>
           <tr>

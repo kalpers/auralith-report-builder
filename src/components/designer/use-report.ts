@@ -40,6 +40,7 @@ function reduce(state: State, action: Action): State {
 export function useReport(id: string, initial: Doc, revision: number) {
   const [state, dispatch] = useReducer(reduce, { past: [], present: initial, future: [], at: 0 });
   const [status, setStatus] = useState<SaveStatus>("saved");
+  const [savedDoc, setSavedDoc] = useState(initial);
   /** Why a save was turned down, when the person can do something about it. */
   const [reason, setReason] = useState<string>();
   const { present } = state;
@@ -57,6 +58,7 @@ export function useReport(id: string, initial: Doc, revision: number) {
         const result = await post<{ revision: number }>(`/api/reports/${id}`, { revision: now.revision, ...doc }, "PUT");
         now.revision = result.revision;
         now.saved = doc;
+        setSavedDoc(doc);
         setStatus("saved");
         setReason(undefined);
       } catch (error) {
@@ -97,7 +99,8 @@ export function useReport(id: string, initial: Doc, revision: number) {
 
   return {
     doc: present,
-    status,
+    // A change waits a moment before it is sent, and isn't saved until then.
+    status: status === "saved" && present !== savedDoc ? ("saving" as const) : status,
     reason,
     canUndo: state.past.length > 0,
     canRedo: state.future.length > 0,

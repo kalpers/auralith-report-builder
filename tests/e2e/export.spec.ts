@@ -48,3 +48,16 @@ test("printing from a narrow window draws the designed layout, charts included",
   expect(drawn.sheet).toBe(true);
   expect(drawn.widest).toBeGreaterThan(100);
 });
+
+test("a table too long for its visual is shrunk to print whole", async ({ page }) => {
+  // The sample's margin matrix is a row or so taller than its visual.
+  const box = page.getByRole("region", { name: "Gross margin" }).locator("[data-fit]");
+  await expect(box.getByRole("row", { name: /Storage/ })).toBeAttached();
+  const hidden = () => box.evaluate((element) => element.scrollHeight - element.clientHeight);
+  expect(await hidden()).toBeGreaterThan(0);
+
+  await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
+  expect(await hidden()).toBeLessThanOrEqual(0);
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  expect(await hidden()).toBeGreaterThan(0);
+});

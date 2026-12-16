@@ -310,7 +310,8 @@ export function Chart(props: Input & { label: string; onSelect?: (filters: Filte
     };
     if (!linear) {
       instance.on("click", click);
-      return () => void instance.off("click", click);
+      // The chart may be gone by now.
+      return () => void (instance.isDisposed() || instance.off("click", click));
     }
     const surface = instance.getZr();
     surface.on("click", nearest);

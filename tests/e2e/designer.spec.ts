@@ -25,16 +25,15 @@ test("builds a visual by dragging, moves a field between boxes, and keeps it", a
 
   await drag(page, field("Channel"), legend);
   await expect(legend).toContainText("Channel");
-  // The header can still say "Saved" just before a save starts, so wait for the save that holds the move.
-  const saved = page.waitForResponse((response) => {
-    const request = response.request();
-    return request.method() === "PUT" && response.ok() && /"category":\[[^\]]*"column":"channel"/.test(request.postData() ?? "");
-  });
+  const status = page.getByRole("status").filter({ hasText: /Saved|Saving/ });
+  await expect(status).toHaveText("Saved");
   await drag(page, legend.getByTitle("Channel"), axis);
+  // At once, not only when the change is sent a moment later.
+  await expect(status).toHaveText("Saving", { timeout: 300 });
   await expect(axis).toContainText("Channel");
   await expect(legend).not.toContainText("Channel");
 
-  await saved;
+  await expect(status).toHaveText("Saved");
   await page.reload();
   await expect(visual).toHaveCount(1);
   await visual.click();
