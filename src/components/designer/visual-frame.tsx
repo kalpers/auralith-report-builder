@@ -9,7 +9,7 @@ import type { QueryResult } from "@/modules/query/run";
 import { dimensionLabel, isChart, shownDimensions, shownValues, valueLabel, visualQuery, visualTitle } from "@/modules/reports/build";
 
 import { post } from "./data";
-import { describeFilter, downloadCsv } from "./format";
+import { describeFilter, downloadCsv, toCsv, valueFormat } from "./format";
 import { dragRect, type Guide, type Handle, type Rect } from "./layout";
 import { Menu, type MenuItem } from "./overlays";
 import { VisualBody, type BodyProps } from "./visual-body";
@@ -94,8 +94,10 @@ export function VisualFrame(props: Props) {
     if (!spec) return;
     try {
       const result = await post<QueryResult>("/api/query", { ...spec, source: props.source, limit: 10_000 });
-      const header = [...shownDimensions(visual, drill).map((field) => dimensionLabel(model, field)), ...shownValues(visual).map((value) => valueLabel(model, measures, value))];
-      downloadCsv(title, header, result.rows);
+      const dimensions = shownDimensions(visual, drill);
+      const values = shownValues(visual);
+      const header = [...dimensions.map((field) => dimensionLabel(model, field)), ...values.map((value) => valueLabel(model, measures, value))];
+      downloadCsv(title, toCsv(model, { header, dimensions, formats: values.map((value) => valueFormat(measures, value)) }, result.rows));
       if (result.truncated) alert("The file holds the first 10,000 rows. Add a filter to get the rest.");
     } catch (error) {
       alert((error as Error).message);

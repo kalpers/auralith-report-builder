@@ -95,17 +95,35 @@ export function fillPeriods(values: string[], grain: Grain): string[] {
   return filled;
 }
 
-/** Saves rows as a CSV file. Text that a spreadsheet would run as a formula gets an apostrophe in front. */
-export function downloadCsv(name: string, header: string[], rows: Cell[][]) {
-  const cell = (value: Cell) => {
-    if (value === null) return "";
-    if (typeof value === "number") return String(value);
-    const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-    return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-  };
-  const text = [header, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
+/** A value in a file: written like the screen, but never shortened or rounded to whole money. */
+function fileValue(value: Cell, format: Format): string {
+  if (value === null) return "";
+  const number = Number(value);
+  if (format === "percent") return number.toLocaleString(undefined, { style: "percent", maximumFractionDigits: 2 });
+  const currency = CURRENCY[format];
+  return number.toLocaleString(undefined, currency ? { style: "currency", currency } : { maximumFractionDigits: 4 });
+}
+
+const quoted = (text: string) => (/[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+/** Text from the data that a spreadsheet would run as a formula gets an apostrophe in front. */
+const harmless = (text: string) => (/^[=+\-@\t\r]/.test(text) ? `'${text}` : text);
+
+type Columns = { header: string[]; dimensions: Dimension[]; formats: Format[] };
+
+/** The rows of a visual as CSV. Each row holds the dimensions, then one value for each format. */
+export function toCsv(model: Model, { header, dimensions, formats }: Columns, rows: Cell[][]): string {
+  const line = (row: Cell[]) =>
+    row.map((cell, i) => {
+      const field = dimensions[i];
+      // Formatted numbers are ours, so a minus sign stays a minus sign.
+      return quoted(field ? harmless(formatDimension(model, field, cell)) : fileValue(cell, formats[i - dimensions.length]!));
+    });
+  return [header.map((text) => quoted(harmless(text))), ...rows.map(line)].map((cells) => cells.join(",")).join("\r\n");
+}
+
+export function downloadCsv(name: string, text: string) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob(["﻿", text], { type: "text/csv" }));
+  link.href = URL.createObjectURL(new Blob(["\uFEFF", text], { type: "text/csv" }));
   link.download = `${name.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "data"}.csv`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
