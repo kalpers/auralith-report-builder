@@ -4,7 +4,7 @@ import {
   DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent,
 } from "@dnd-kit/core";
-import { CopyPlus, FilterX, Moon, Pencil, Play, Plus, Printer, Redo2, Share2, Sun, Trash2, Undo2 } from "lucide-react";
+import { CopyPlus, File, Files, FilterX, Moon, Pencil, Play, Plus, Printer, Redo2, Share2, Sun, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
@@ -25,6 +25,8 @@ import { FieldList } from "./field-list";
 import { newFilter } from "./filter-choice";
 import { findSpace, place, type Guide } from "./layout";
 import { ShareDialog } from "./share-dialog";
+import { Menu } from "./overlays";
+import { PrintPages, PrintSheet } from "./print-pages";
 import { isPrinting, onPrinting } from "./printing";
 import { toggleTheme, useThemeName } from "./theme";
 import { useReport, type Doc, type SaveStatus } from "./use-report";
@@ -64,6 +66,8 @@ const useNarrow = () =>
     () => false,
   );
 
+const ignore = () => {};
+
 const without = <Item,>(record: Record<string, Item>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
 type Props = { id: string; initial: Doc; revision: number; initialModel: Model; access: Access; builder: boolean };
@@ -79,6 +83,12 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
   const [open, setOpen] = useState<Open>();
   const [dragged, setDragged] = useState<Dragged>();
   const [problem, setProblem] = useState<string>();
+  const [printingAll, setPrintingAll] = useState(false);
+  const stopPrintingAll = useCallback(() => setPrintingAll(false), []);
+  const printTooSlow = useCallback(() => {
+    setPrintingAll(false);
+    setProblem("The pages took too long to load, so nothing was printed. Try printing one page at a time.");
+  }, []);
   // What people do while looking at a report. It isn't saved with it.
   const [selections, setSelections] = useState<Record<string, Filter[]>>({});
   const [slicers, setSlicers] = useState<Record<string, Filter>>({});
@@ -86,7 +96,8 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
   const narrow = useNarrow();
   const editing = access !== "view" && !viewing && !narrow;
   // The server only lets viewers ask for what a saved visual shows, so their requests say which one.
-  const sourceOf = (visual: Visual) => (builder ? undefined : { reportId: id, pageId: page.id, visualId: visual.id });
+  const sourceOn = (on: Page, visual: Visual) => (builder ? undefined : { reportId: id, pageId: on.id, visualId: visual.id });
+  const sourceOf = (visual: Visual) => sourceOn(page, visual);
   const theme = useThemeName();
   const sheet = useRef<HTMLDivElement>(null);
 
@@ -129,14 +140,15 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
   };
 
   /** What the rest of the page asks this visual to leave out. */
-  const filtersFor = (visual?: Visual): Filter[] => {
-    const others = page.visuals.filter((item) => item.id !== visual?.id);
+  const filtersOn = (on: Page, visual?: Visual): Filter[] => {
+    const others = on.visuals.filter((item) => item.id !== visual?.id);
     return activeFilters([
-      ...page.filters,
+      ...on.filters,
       ...others.flatMap((item) => (item.type === "slicer" && slicers[item.id] ? [slicers[item.id]!] : [])),
       ...others.flatMap((item) => selections[item.id] ?? []),
     ]);
   };
+  const filtersFor = (visual?: Visual) => filtersOn(page, visual);
   const narrowed = page.visuals.some((item) => selections[item.id] || drills[item.id] || (slicers[item.id] && activeFilters([slicers[item.id]!]).length));
 
   const drop = (event: DragEndEvent) => {
@@ -236,7 +248,7 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
 
   return (
     <DndContext id="designer" sensors={sensors} collisionDetection={collide} onDragStart={(event) => setDragged(event.active.data.current as Dragged)} onDragEnd={drop} onDragCancel={() => setDragged(undefined)}>
-      <div className="flex h-dvh flex-col overflow-hidden print:h-auto print:overflow-visible">
+      <div className="relative flex h-dvh flex-col overflow-hidden print:block print:h-auto print:overflow-visible">
         <header className="no-print flex h-13 shrink-0 items-center gap-2 border-b border-line px-3">
           <Link href="/" aria-label="All reports" title="All reports" className="shrink-0 rounded-md"><LogoGlyph /></Link>
           {editing ? (
@@ -257,7 +269,17 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
               <FilterX size={15} aria-hidden /> <span className="max-lg:hidden">Clear selections</span>
             </button>
           )}
-          <button type="button" className="icon-button" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()}><Printer size={17} aria-hidden /></button>
+          {definition.pages.length > 1 ? (
+            <Menu
+              label="Print or save as PDF" icon={<Printer size={17} aria-hidden />}
+              items={[
+                { label: "This page", icon: <File size={15} aria-hidden />, onSelect: () => window.print() },
+                { label: `All ${definition.pages.length} pages`, icon: <Files size={15} aria-hidden />, onSelect: () => setPrintingAll(true) },
+              ]}
+            />
+          ) : (
+            <button type="button" className="icon-button" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()}><Printer size={17} aria-hidden /></button>
+          )}
           <button type="button" className="icon-button" aria-label={theme === "dark" ? "Use light colors" : "Use dark colors"} title={theme === "dark" ? "Use light colors" : "Use dark colors"} onClick={toggleTheme} suppressHydrationWarning>
             {theme === "dark" ? <Sun size={17} aria-hidden /> : <Moon size={17} aria-hidden />}
           </button>
@@ -281,7 +303,25 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
 
         <div className="flex min-h-0 flex-1 print:block">
           {editing && <FieldList model={model} measures={measures} onAdd={addClicked} onMeasure={(measure) => setOpen({ kind: "measure", measure })} onRefresh={refresh} />}
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-w-0 flex-1 flex-col print:block">
+            {printingAll ? (
+              // In place of the page on screen, so no visual is ever on the page twice.
+              <PrintPages onDone={stopPrintingAll} onTooSlow={printTooSlow} onCancel={stopPrintingAll}>
+                {definition.pages.map((each) => (
+                  <PrintSheet key={each.id}>
+                    {each.visuals.map((visual, order) => (
+                      <VisualFrame
+                        key={visual.id} visual={visual} model={model} measures={measures} filters={filtersOn(each, visual)} drill={drills[visual.id] ?? []}
+                        source={sourceOn(each, visual)} selection={selections[visual.id]} slicer={slicers[visual.id]} editing={false} stacked={false} chosen={false}
+                        order={order} scale={1} others={[]}
+                        onChoose={ignore} onGuides={ignore} onMove={ignore} onSelect={ignore} onClearSelection={ignore} onSlicer={ignore}
+                        onDrill={ignore} onExplain={ignore} onShowSql={ignore} onDuplicate={ignore} onDelete={ignore}
+                      />
+                    ))}
+                  </PrintSheet>
+                ))}
+              </PrintPages>
+            ) : (
             <Canvas sheet={sheet} editing={editing} stacked={narrow} empty={!page.visuals.length} onBackground={() => setChosenId(undefined)}>
               {(scale, setGuides) =>
                 (narrow ? [...page.visuals].sort((a, b) => a.y - b.y || a.x - b.x) : page.visuals).map((visual, order) => (
@@ -307,6 +347,7 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
                 ))
               }
             </Canvas>
+            )}
             <nav aria-label="Pages" className="no-print flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-t border-line px-3">
               {definition.pages.map((item) =>
                 item.id === page.id && editing ? (
