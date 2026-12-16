@@ -98,7 +98,7 @@ export function PeopleList({ people, selfId }: { people: ListedPerson[]; selfId:
       </ul>
       <dl className="space-y-1 text-sm text-muted">
         <div><dt className="inline font-medium">Viewer:</dt> <dd className="inline">opens reports shared with them, and sees only the data in those reports.</dd></div>
-        <div><dt className="inline font-medium">Builder:</dt> <dd className="inline">makes and shares reports. Can read every table the report database role can.</dd></div>
+        <div><dt className="inline font-medium">Builder:</dt> <dd className="inline">makes and shares reports. Can read everything in every database that was added here.</dd></div>
         <div><dt className="inline font-medium">Administrator:</dt> <dd className="inline">a builder who also manages people. Doesn&apos;t see other people&apos;s private reports.</dd></div>
       </dl>
     </div>

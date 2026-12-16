@@ -3,6 +3,7 @@ import { ReportList } from "@/components/report-list";
 import { pagePerson } from "@/http/session";
 import { canBuild } from "@/modules/accounts/roles";
 import { listReports } from "@/modules/reports/store";
+import { sourceChoices } from "@/modules/sources/sources";
 
 export default async function HomePage() {
   const person = await pagePerson("/");
@@ -10,7 +11,7 @@ export default async function HomePage() {
     <>
       <AppHeader person={person} here="reports" />
       <main className="mx-auto max-w-4xl px-6 py-10">
-        <ReportList reports={await listReports(person)} canCreate={canBuild(person)} />
+        <ReportList reports={await listReports(person)} databases={canBuild(person) ? await sourceChoices() : []} />
       </main>
     </>
   );

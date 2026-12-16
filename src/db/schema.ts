@@ -3,6 +3,7 @@ import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, u
 import type { ReportDefinition } from "@/modules/reports/definition";
 
 import { EVERYONE, ROLES } from "../modules/accounts/roles";
+import { TLS_MODES } from "../modules/sources/rules";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -41,6 +42,22 @@ export const signInFailures = pgTable(
   (table) => [index("sign_in_failures_email_at_idx").on(table.email, table.at)],
 );
 
+/** Databases to report on, besides the one in .env. */
+export const dataSources = pgTable("data_sources", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  host: text("host").notNull(),
+  port: integer("port").notNull(),
+  database: text("database").notNull(),
+  username: text("username").notNull(),
+  /** Encrypted with the key in .env, and only readable for this row. See modules/sources/secret-box.ts. */
+  password: text("password").notNull(),
+  tls: text("tls", { enum: TLS_MODES }).notNull(),
+  createdAt: instant("created_at").notNull().defaultNow(),
+  /** Also tells the open connections that they are out of date. */
+  updatedAt: instant("updated_at").notNull().defaultNow(),
+});
+
 export const reports = pgTable(
   "reports",
   {
@@ -51,12 +68,14 @@ export const reports = pgTable(
     revision: integer("revision").notNull().default(1),
     /** Empty only for reports made before the first account. The first administrator gets those. */
     ownerId: uuid("owner_id").references(() => users.id),
+    /** Empty: the database in .env. It stays the same for the life of the report. */
+    dataSourceId: uuid("data_source_id").references(() => dataSources.id),
     /** What everyone with an account may do. */
     everyone: text("everyone", { enum: EVERYONE }).notNull().default("none"),
     createdAt: instant("created_at").notNull().defaultNow(),
     updatedAt: instant("updated_at").notNull().defaultNow(),
   },
-  (table) => [index("reports_updated_at_idx").on(table.updatedAt), index("reports_owner_id_idx").on(table.ownerId)],
+  (table) => [index("reports_updated_at_idx").on(table.updatedAt), index("reports_owner_id_idx").on(table.ownerId), index("reports_data_source_id_idx").on(table.dataSourceId)],
 );
 
 export const reportShares = pgTable(

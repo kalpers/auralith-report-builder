@@ -2,6 +2,7 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { env } from "@/config/env";
 import { appDb, closeConnections, dataSql } from "@/db";
 import { accountLinks, reports, sessions, users } from "@/db/schema";
 import { administratorLink, changePerson, invite, newLink, takeOverReports } from "@/modules/accounts/people";
@@ -9,6 +10,8 @@ import type { Role } from "@/modules/accounts/roles";
 import { changePassword, personForLink, personForSession, redeemLink, signIn } from "@/modules/accounts/sign-in";
 import type { Filter, ReportDefinition, Visual } from "@/modules/reports/definition";
 import { sampleReport } from "@/modules/reports/sample";
+import { listReports } from "@/modules/reports/store";
+import { openSource } from "@/modules/sources/sources";
 
 /** Calls the real routes, with a pretend browser that holds one session cookie. */
 const jar = vi.hoisted(() => ({ value: undefined as string | undefined }));
@@ -23,6 +26,8 @@ type Handler = (request: Request, context: { params: Promise<{ id: string }> }) 
 const modules = import.meta.glob<Record<string, Handler>>("../../src/app/api/**/route.ts");
 const load = (route: string) => modules[`../../src/app/api/${route}/route.ts`]!();
 const MISSING = "00000000-0000-4000-8000-000000000000";
+/** The database in .env, as builders ask for it. */
+const BUILT_IN = { dataSourceId: null };
 const PASSWORD = "wooden lamp by the sea";
 
 async function call(session: string | undefined, method: string, route: string, body?: unknown, id: string = MISSING) {
@@ -55,7 +60,7 @@ beforeAll(async () => {
   await join("reader", "builder");
   await join("viewer", "viewer");
   await join("stranger", "viewer");
-  report = (await call(people.owner.session, "POST", "reports", { name: "Shared" })).json.id;
+  report = (await call(people.owner.session, "POST", "reports", { name: "Shared", dataSourceId: null })).json.id;
   await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "Shared", definition }, report);
   const shared = await call(people.owner.session, "PUT", "reports/[id]/shares", {
     everyone: "none",
@@ -86,8 +91,8 @@ describe("every route", () => {
     }
   });
 
-  it("keeps people management to administrators", async () => {
-    for (const [method, route] of [["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
+  it("keeps people and databases to administrators", async () => {
+    for (const [method, route] of [["POST", "data-sources"], ["PUT", "data-sources/[id]"], ["DELETE", "data-sources/[id]"], ["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
       expect((await call(people.owner.session, method, route, {}, people.admin.id)).status, route).toBe(403);
       expect((await call(people.viewer.session, method, route, {}, people.admin.id)).status, route).toBe(403);
     }
@@ -114,7 +119,7 @@ describe("reports", () => {
   });
 
   it("lets only builders make reports", async () => {
-    expect((await call(people.viewer.session, "POST", "reports", { name: "Mine" })).status).toBe(403);
+    expect((await call(people.viewer.session, "POST", "reports", { name: "Mine", dataSourceId: null })).status).toBe(403);
   });
 
   it("gives reports from before accounts to the first administrator", async () => {
@@ -135,30 +140,34 @@ describe("what a viewer can read", () => {
 
   it("sees the shared visual, with the same numbers as the owner and no SQL", async () => {
     const mine = await ask(spec());
-    const owners = await ask(spec({ source: undefined }), people.owner.session);
+    const owners = await ask(spec({ source: BUILT_IN }), people.owner.session);
     expect(mine.status).toBe(200);
     expect(mine.json.rows.length).toBeGreaterThan(0);
     expect(mine.json.rows).toEqual(owners.json.rows);
     expect(mine.json).toMatchObject({ sql: "", params: [] });
   });
 
+  it("must say which database it is for", async () => {
+    for (const { session } of [people.viewer, people.owner]) expect((await ask(spec({ source: undefined }), session)).status).toBe(400);
+  });
+
   it("can't ask for anything else", async () => {
     const email = { table: "sales.customers", column: "name" };
-    expect((await ask(spec({ source: undefined }))).status).toBe(403);
+    expect((await ask(spec({ source: BUILT_IN }))).status).toBe(403);
     expect((await ask(spec({ dimensions: [email] }))).status).toBe(403);
     expect((await ask(spec({ values: [{ type: "column", table: "sales.orders", column: "id", agg: "count" }] }))).status).toBe(403);
     expect((await ask(spec({ filters: [{ field: email, test: { op: "contains", text: "a" } }] }))).status).toBe(403);
     expect((await ask(spec({ source: { ...source(), visualId: "other" } }))).status).toBe(403);
     expect((await ask(spec(), people.stranger.session)).status).toBe(404);
-    expect((await call(people.viewer.session, "POST", "model")).status).toBe(403);
+    expect((await call(people.viewer.session, "POST", "model", BUILT_IN)).status).toBe(403);
     const explain = { value: visual.values[0], field: { ...email, grain: "month" }, period: "2026-01-01", filters: [], measures: [] };
-    expect((await call(people.viewer.session, "POST", "explain", explain)).status).toBe(403);
+    expect((await call(people.viewer.session, "POST", "explain", { ...explain, source: BUILT_IN })).status).toBe(403);
     expect((await call(people.viewer.session, "POST", "explain", { ...explain, source: source() })).status).toBe(403);
   });
 
   it("gets the saved measures and filters, whatever the browser sends", async () => {
     const filtered: ReportDefinition = { ...definition, pages: definition.pages.map((item) => (item.id === page.id ? { ...item, filters: [west] } : item)) };
-    const { json } = await call(people.owner.session, "POST", "reports", { name: "West only" });
+    const { json } = await call(people.owner.session, "POST", "reports", { name: "West only", dataSourceId: null });
     await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "West only", definition: filtered }, json.id);
     await call(people.owner.session, "PUT", "reports/[id]/shares", { everyone: "view", shares: [] }, json.id);
 
@@ -166,8 +175,8 @@ describe("what a viewer can read", () => {
     const body = spec({ measures: changed, source: { ...source(), reportId: json.id } });
     const mine = await ask(body);
     const total = (rows: unknown[][]) => rows.reduce((sum, row) => sum + Number(row.at(-1)), 0);
-    const westOnly = await ask(spec({ source: undefined, filters: [west] }), people.owner.session);
-    const all = await ask(spec({ source: undefined }), people.owner.session);
+    const westOnly = await ask(spec({ source: BUILT_IN, filters: [west] }), people.owner.session);
+    const all = await ask(spec({ source: BUILT_IN }), people.owner.session);
     expect(mine.status).toBe(200);
     expect(total(mine.json.rows)).toBeCloseTo(total(westOnly.json.rows), 2);
     expect(total(mine.json.rows)).not.toBeCloseTo(total(all.json.rows), 2);
@@ -182,6 +191,36 @@ describe("what a viewer can read", () => {
       join sales.orders o on o.id = i.order_id join sales.customers c on c.id = o.customer_id
       join sales.regions r on r.id = c.region_id where r.region = 'West' `;
     expect(Number(one.json.rows[0][0])).toBeCloseTo(Number(hand!.revenue), 2);
+  });
+
+  it("gets the data of the report's own database, without learning which one that is", async () => {
+    const reader = new URL(env().DATA_DATABASE_URL);
+    const added = await call(people.admin.session, "POST", "data-sources", {
+      name: "Help desk", host: reader.hostname, port: reader.port, database: "sample_support", tls: "off",
+      username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),
+    });
+    expect(added.status).toBe(200);
+    const { json } = await call(people.owner.session, "POST", "reports", { name: "Tickets", dataSourceId: added.json.id });
+    const tickets: Visual = {
+      ...visual, id: "tickets", type: "bar", series: [], filters: [],
+      category: [{ table: "support.tickets", column: "priority" }], values: [{ type: "column", table: "support.tickets", column: "*", agg: "count" }],
+    };
+    const own: ReportDefinition = { version: 1, measures: [], pages: [{ id: "one", name: "One", filters: [], visuals: [tickets] }] };
+    expect((await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "Tickets", definition: own }, json.id)).status).toBe(200);
+    await call(people.owner.session, "PUT", "reports/[id]/shares", { everyone: "view", shares: [] }, json.id);
+
+    const body = { dimensions: tickets.category, values: tickets.values, filters: [], measures: [], sort: "category", limit: 10 };
+    const mine = await ask({ ...body, source: { reportId: json.id, pageId: "one", visualId: "tickets" } });
+    const hand = await (await openSource(added.json.id))`select priority, count(*)::int as n from support.tickets group by 1 order by 1`;
+    expect(mine.status).toBe(200);
+    expect(mine.json.rows.map(([name, n]: unknown[]) => [name, Number(n)])).toEqual(hand.map((row) => [row.priority, row.n]));
+    expect(mine.json).toMatchObject({ sql: "", params: [] });
+    expect((await ask({ ...body, source: { dataSourceId: added.json.id } })).status).toBe(403);
+
+    const listed = async (name: "viewer" | "owner") =>
+      (await listReports({ ...people[name], name, email: "", role: name === "viewer" ? "viewer" : "builder" })).find((item) => item.id === json.id);
+    expect((await listed("viewer"))!.dataSource).toBeUndefined();
+    expect((await listed("owner"))!.dataSource).toBe("Help desk");
   });
 });
 
@@ -225,7 +264,7 @@ describe("accounts", () => {
   it("turning an account off takes effect at once, and its reports can be taken over", async () => {
     await expect(takeOverReports(people.owner.id, people.admin.id)).rejects.toThrow("turned-off");
     await changePerson(people.owner.id, { disabled: true });
-    expect((await call(people.owner.session, "POST", "reports", { name: "No" })).status).toBe(401);
+    expect((await call(people.owner.session, "POST", "reports", { name: "No", dataSourceId: null })).status).toBe(401);
     await expect(signIn("owner@example.test", PASSWORD)).rejects.toMatchObject({ status: 401 });
     await takeOverReports(people.owner.id, people.admin.id);
     expect((await call(people.admin.session, "GET", "reports/[id]/shares", undefined, report)).status).toBe(200);

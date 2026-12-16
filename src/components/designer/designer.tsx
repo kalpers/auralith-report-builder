@@ -14,7 +14,7 @@ import type { Access } from "@/modules/accounts/roles";
 import type { Model } from "@/modules/model/types";
 import { activeFilters, addField, addToWell, newVisual, toDimension, visualFromField, type FieldItem, type WellName } from "@/modules/reports/build";
 import {
-  emptyPage, newId, PAGE_HEIGHT, PAGE_WIDTH, type Filter, type Measure, type Page, type ReportDefinition, type Visual, type VisualType,
+  emptyPage, newId, PAGE_HEIGHT, PAGE_WIDTH, type Filter, type Measure, type Page, type ReportDefinition, type Source, type Visual, type VisualType,
 } from "@/modules/reports/definition";
 
 import { AskBar } from "./ask-bar";
@@ -70,9 +70,13 @@ const ignore = () => {};
 
 const without = <Item,>(record: Record<string, Item>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
-type Props = { id: string; initial: Doc; revision: number; initialModel: Model; access: Access; builder: boolean };
+type Props = {
+  id: string; initial: Doc; revision: number; initialModel: Model; access: Access;
+  /** Where the report gets its data. Only for builders. */
+  database?: { id: string | null; name: string };
+};
 
-export function Designer({ id, initial, revision, initialModel, access, builder }: Props) {
+export function Designer({ id, initial, revision, initialModel, access, database }: Props) {
   const { doc, status, reason, canUndo, canRedo, undo, redo, change } = useReport(id, initial, revision);
   const { definition } = doc;
   const { measures } = definition;
@@ -96,7 +100,8 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
   const narrow = useNarrow();
   const editing = access !== "view" && !viewing && !narrow;
   // The server only lets viewers ask for what a saved visual shows, so their requests say which one.
-  const sourceOn = (on: Page, visual: Visual) => (builder ? undefined : { reportId: id, pageId: on.id, visualId: visual.id });
+  const whole: Source | undefined = database && { dataSourceId: database.id };
+  const sourceOn = (on: Page, visual: Visual): Source => whole ?? { reportId: id, pageId: on.id, visualId: visual.id };
   const sourceOf = (visual: Visual) => sourceOn(page, visual);
   const theme = useThemeName();
   const sheet = useRef<HTMLDivElement>(null);
@@ -196,7 +201,7 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
 
   const refresh = async () => {
     try {
-      setModel(await post<Model>("/api/model"));
+      setModel(await post<Model>("/api/model", { dataSourceId: database!.id }));
       refreshData();
       setProblem(undefined);
     } catch (error) {
@@ -261,7 +266,7 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
               <button type="button" className="icon-button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo} onClick={undo}><Undo2 size={17} aria-hidden /></button>
               <button type="button" className="icon-button" aria-label="Redo" title="Redo (Ctrl+Y)" disabled={!canRedo} onClick={redo}><Redo2 size={17} aria-hidden /></button>
               <SaveNote status={status} />
-              <div className="flex min-w-0 flex-1 justify-center px-2"><AskBar model={model} measures={measures} filters={activeFilters(page.filters)} onAdd={addVisual} /></div>
+              <div className="flex min-w-0 flex-1 justify-center px-2">{whole && <AskBar source={whole} model={model} measures={measures} filters={activeFilters(page.filters)} onAdd={addVisual} />}</div>
             </>
           )}
           {narrowed && (
@@ -302,7 +307,7 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
         )}
 
         <div className="flex min-h-0 flex-1 print:block">
-          {editing && <FieldList model={model} measures={measures} onAdd={addClicked} onMeasure={(measure) => setOpen({ kind: "measure", measure })} onRefresh={refresh} />}
+          {editing && database && <FieldList database={database.name} model={model} measures={measures} onAdd={addClicked} onMeasure={(measure) => setOpen({ kind: "measure", measure })} onRefresh={refresh} />}
           <div className="flex min-w-0 flex-1 flex-col print:block">
             {printingAll ? (
               // In place of the page on screen, so no visual is ever on the page twice.
@@ -374,8 +379,9 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
               )}
             </nav>
           </div>
-          {editing && (
+          {editing && whole && (
             <BuildPanel
+              source={whole}
               key={chosen?.id ?? page.id} model={model} measures={measures} page={page} visual={chosen}
               onVisual={(edit, key) => chosen && changeVisual(chosen.id, edit, key)} onPage={changePage} onNew={(type) => addVisual(newVisual(type, { x: 0, y: 0 }))}
             />
@@ -387,9 +393,9 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
         {dragged && <div className="inline-flex w-max max-w-56 cursor-grabbing items-center truncate rounded-md border border-accent bg-raised px-3 py-1.5 text-sm font-medium shadow-lg">{dragged.label}</div>}
       </DragOverlay>
 
-      {open?.kind === "measure" && (
+      {open?.kind === "measure" && whole && (
         <MeasureDialog
-          model={model} measures={measures} measure={open.measure} onClose={() => setOpen(undefined)}
+          source={whole} model={model} measures={measures} measure={open.measure} onClose={() => setOpen(undefined)}
           onSave={(measure) => {
             const before = open.measure?.name;
             changeDefinition((now) => ({ ...now, measures: saveMeasure(now.measures, measure, before) }));
@@ -409,7 +415,7 @@ export function Designer({ id, initial, revision, initialModel, access, builder 
         />
       )}
       {open?.kind === "share" && <ShareDialog reportId={id} onClose={() => setOpen(undefined)} />}
-      {open?.kind === "sql" && subject && <SqlDialog model={model} measures={measures} visual={subject} drill={drills[subject.id] ?? []} filters={filtersFor(subject)} onClose={() => setOpen(undefined)} />}
+      {open?.kind === "sql" && subject && <SqlDialog source={sourceOf(subject)} model={model} measures={measures} visual={subject} drill={drills[subject.id] ?? []} filters={filtersFor(subject)} onClose={() => setOpen(undefined)} />}
       {open?.kind === "explain" && subject && (
         <ExplainDialog
           source={sourceOf(subject)}

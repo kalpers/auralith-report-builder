@@ -14,13 +14,13 @@ const channel = { table: "sales.channels", column: "channel" };
 const category = { table: "sales.products", column: "category" };
 const month = { table: "sales.calendar", column: "date", grain: "month" as const };
 const run = (rest: Partial<QuerySpec>) =>
-  runQuery({ dimensions: [], values: [], filters: [], measures: sampleMeasures, sort: "category", limit: 5000, ...rest });
+  runQuery(null, { dimensions: [], values: [], filters: [], measures: sampleMeasures, sort: "category", limit: 5000, ...rest });
 
 afterAll(closeConnections);
 
 describe("the model", () => {
   it("finds tables, types, keys and foreign keys", async () => {
-    const model = await getModel();
+    const model = await getModel(null);
     expect(model.tables).toHaveLength(8);
     expect(model.relationships).toHaveLength(9);
     const orders = model.tables.find((table) => table.name === "orders")!;
@@ -98,7 +98,7 @@ describe("safety", () => {
 describe("explain", () => {
   it("finds the loss planted in the sample's last month", async () => {
     const { rows } = await run({ dimensions: [month] });
-    const result = await explain({ value: measure("revenue"), field: month, period: String(rows.at(-1)![0]), filters: [], measures: sampleMeasures });
+    const result = await explain(null, { value: measure("revenue"), field: month, period: String(rows.at(-1)![0]), filters: [], measures: sampleMeasures });
     const top = result.drivers.map((driver) => [driver.field.column, driver.items[0]!.value]);
     expect(top).toContainEqual(["channel", "Wholesale"]);
     expect(top).toContainEqual(["region", "West"]);

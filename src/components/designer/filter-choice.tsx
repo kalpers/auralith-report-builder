@@ -16,7 +16,7 @@ export function newFilter(model: Model, field: Dimension): Filter {
   return { field, test: type === "number" ? { op: "range" } : { op: "in", values: [] } };
 }
 
-type Props = { model: Model; filter: Filter; source?: Source; onChange: (filter: Filter) => void };
+type Props = { model: Model; filter: Filter; source: Source; onChange: (filter: Filter) => void };
 
 /** The controls to choose what a filter lets through. Slicers and the filter lists both use it. */
 export function FilterChoice(props: Props) {

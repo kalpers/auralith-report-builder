@@ -112,7 +112,7 @@ export function VisualFrame(props: Props) {
       items.push({ label: asTable ? "Show as a chart" : "Show as a table", icon: icon(asTable ? BarChart3 : Table2), onSelect: () => setAsTable(!asTable) });
     }
     items.push({ label: "Download as CSV", icon: icon(Download), onSelect: () => void exportCsv() });
-    if (!props.source) items.push({ label: "Show the SQL", icon: icon(Code2), onSelect: onShowSql });
+    if ("dataSourceId" in props.source) items.push({ label: "Show the SQL", icon: icon(Code2), onSelect: onShowSql });
   }
   if (editing) {
     items.push({ label: "Duplicate", icon: icon(Copy), onSelect: onDuplicate }, { label: "Delete", icon: icon(Trash2), onSelect: onDelete, danger: true });

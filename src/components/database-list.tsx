@@ -1,0 +1,128 @@
+"use client";
+
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+import type { TlsMode } from "@/modules/sources/rules";
+import type { ListedSource } from "@/modules/sources/sources";
+
+import { Problem, useRequest } from "./account-forms";
+import { post } from "./designer/data";
+
+const TLS_NAMES: Record<TlsMode, string> = {
+  off: "Off (this computer or a network you trust)",
+  encrypt: "On",
+  verify: "On, and check the server's certificate",
+};
+
+type Checked = { tables?: number; warning?: string };
+
+function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource; onDone: (note: string) => void; onCancel: () => void }) {
+  const { busy, error, run } = useRequest();
+  return (
+    <form
+      aria-label={database ? `Edit ${database.name}` : "Add a database"}
+      className="grid gap-3 rounded-lg border border-line bg-sidebar p-4 sm:grid-cols-6"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const values = Object.fromEntries(new FormData(event.currentTarget));
+        void run(async () => {
+          const path = database ? `/api/data-sources/${database.id}` : "/api/data-sources";
+          const { tables, warning } = await post<Checked>(path, values, database ? "PUT" : "POST");
+          onDone([`Saved "${String(values.name)}".`, tables && `It works: ${tables} ${tables === 1 ? "table" : "tables"} can be read.`, warning].filter(Boolean).join(" "));
+        });
+      }}
+    >
+      <label className="text-sm sm:col-span-6">Name<input name="name" required maxLength={80} defaultValue={database?.name} autoFocus className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-4">Server<input name="host" required maxLength={253} defaultValue={database?.host} placeholder="db.example.com" spellCheck={false} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">Port<input name="port" type="number" min={1} max={65_535} required defaultValue={database?.port ?? 5432} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">Database<input name="database" required maxLength={63} defaultValue={database?.database} spellCheck={false} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">User<input name="username" required maxLength={63} defaultValue={database?.username} autoComplete="off" spellCheck={false} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">
+        Password
+        <input name="password" type="password" required={!database} maxLength={1000} autoComplete="new-password" placeholder={database && "Leave empty to keep it"} className="input mt-1" />
+      </label>
+      <label className="text-sm sm:col-span-6">
+        Encrypted connection
+        <select name="tls" defaultValue={database?.tls ?? "off"} className="input mt-1">
+          {(Object.keys(TLS_NAMES) as TlsMode[]).map((mode) => <option key={mode} value={mode}>{TLS_NAMES[mode]}</option>)}
+        </select>
+      </label>
+      <div className="space-y-3 sm:col-span-6">
+        <Problem>{error}</Problem>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button" onClick={onCancel}>Cancel</button>
+          <button className="button-primary" disabled={busy}>{busy ? "Trying the connection" : "Save"}</button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]; builtIn: string }) {
+  const router = useRouter();
+  const { busy, error, run } = useRequest();
+  const [editing, setEditing] = useState<string>();
+  const [note, setNote] = useState<string>();
+
+  const open = (id?: string) => {
+    setEditing(id);
+    setNote(undefined);
+  };
+  const done = (text: string) => {
+    setEditing(undefined);
+    setNote(text);
+    router.refresh();
+  };
+  const remove = (database: ListedSource) => {
+    if (!confirm(`Remove "${database.name}" from this app? The database itself stays as it is.`)) return;
+    void run(async () => {
+      await post(`/api/data-sources/${database.id}`, undefined, "DELETE");
+      done(`Removed "${database.name}".`);
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold tracking-tight">Databases</h1>
+        <button type="button" className="button-primary" onClick={() => open("new")}><Plus size={16} aria-hidden /> Add a database</button>
+      </div>
+      {editing === "new" && <DatabaseForm onDone={done} onCancel={() => open()} />}
+      <Problem>{error}</Problem>
+      {note && <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-sm">{note}</p>}
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        <li className="px-4 py-3">
+          <p className="font-medium">{builtIn}</p>
+          <p className="text-sm text-muted">Set in .env</p>
+        </li>
+        {databases.map((database) =>
+          editing === database.id ? (
+            <li key={database.id} className="p-3"><DatabaseForm database={database} onDone={done} onCancel={() => open()} /></li>
+          ) : (
+            <li key={database.id} className="flex flex-wrap items-center gap-2 px-4 py-3">
+              <div className="min-w-48 flex-1">
+                <p className="font-medium">{database.name}</p>
+                <p className="text-sm break-all text-muted">
+                  {database.username} at {database.host}:{database.port}/{database.database}, used by {database.reports} {database.reports === 1 ? "report" : "reports"}
+                </p>
+              </div>
+              <button type="button" className="button" onClick={() => open(database.id)}><Pencil size={15} aria-hidden /> Edit</button>
+              <button
+                type="button" className="icon-button" aria-label={`Remove ${database.name}`} disabled={busy || database.reports > 0}
+                title={database.reports > 0 ? "Reports still use this database" : "Remove"} onClick={() => remove(database)}
+              >
+                <Trash2 size={16} aria-hidden />
+              </button>
+            </li>
+          ),
+        )}
+      </ul>
+      <p className="text-sm text-muted">
+        Every builder can report on all of these. Use a database user that can only read, and only what builders may see.
+        A report always keeps the database it was made with.
+      </p>
+    </div>
+  );
+}

@@ -1,7 +1,9 @@
-import { dataSql } from "@/db";
+import type { Sql } from "postgres";
+
 import { introspect } from "@/modules/model/introspect";
 import type { Model } from "@/modules/model/types";
 import type { QuerySpec } from "@/modules/reports/definition";
+import { openSource } from "@/modules/sources/sources";
 
 import { compile } from "./compile";
 import { ReportError } from "./formula";
@@ -20,25 +22,31 @@ export type QueryResult = {
 };
 
 const MODEL_LIFETIME = 60_000;
-const store = globalThis as unknown as { auralithModel?: { at: number; model: Promise<Model> } };
+type Cached = { at: number; sql: Sql; model: Promise<Model> };
+const store = globalThis as unknown as { auralithModels?: Map<string | null, Cached> };
 
-/** The model, read again from the database at most once a minute unless `fresh` is set. */
-export function getModel(fresh = false): Promise<Model> {
-  const cached = store.auralithModel;
-  if (cached && !fresh && Date.now() - cached.at < MODEL_LIFETIME) return cached.model;
-  const entry = { at: Date.now(), model: introspect(dataSql()) };
+/** Belongs to one connection pool, so a database that was changed never gets the model of the one before. */
+function modelOf(sourceId: string | null, sql: Sql, fresh = false): Promise<Model> {
+  const models = (store.auralithModels ??= new Map());
+  const cached = models.get(sourceId);
+  if (cached && cached.sql === sql && !fresh && Date.now() - cached.at < MODEL_LIFETIME) return cached.model;
+  const entry = { at: Date.now(), sql, model: introspect(sql) };
   entry.model.catch(() => {
-    if (store.auralithModel === entry) store.auralithModel = undefined;
+    if (models.get(sourceId) === entry) models.delete(sourceId);
   });
-  store.auralithModel = entry;
+  models.set(sourceId, entry);
   return entry.model;
 }
 
-export async function runQuery(spec: QuerySpec): Promise<QueryResult> {
-  const query = compile(await getModel(), spec);
+/** The model of a database, read again at most once a minute unless `fresh` is set. */
+export const getModel = async (sourceId: string | null, fresh = false) => modelOf(sourceId, await openSource(sourceId), fresh);
+
+export async function runQuery(sourceId: string | null, spec: QuerySpec): Promise<QueryResult> {
+  const sql = await openSource(sourceId);
+  const query = compile(await modelOf(sourceId, sql), spec);
   const started = performance.now();
   try {
-    const rows = [...(await dataSql().unsafe(query.text, query.params).values())] as Cell[][];
+    const rows = [...(await sql.unsafe(query.text, query.params).values())] as Cell[][];
     return {
       rows: rows.slice(0, spec.limit),
       truncated: rows.length > spec.limit,

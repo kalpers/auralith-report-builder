@@ -13,7 +13,7 @@ export const explainSchema = z.object({
   period: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   filters: z.array(filterSchema).max(80),
   measures: z.array(measureSchema).max(200),
-  source: sourceSchema.optional(),
+  source: sourceSchema,
 });
 
 export type DriverItem = { value: string | null; previous: number; current: number; change: number };
@@ -51,8 +51,8 @@ export function unevenness(items: DriverItem[]): number {
 export type ExplainInput = Omit<z.infer<typeof explainSchema>, "source">;
 
 /** Finds which fields best account for a value's change since the period before. `allowed` limits the fields it may name. */
-export async function explain(input: ExplainInput, allowed?: Dimension[]): Promise<Explanation> {
-  const model = await getModel();
+export async function explain(sourceId: string | null, input: ExplainInput, allowed?: Dimension[]): Promise<Explanation> {
+  const model = await getModel(sourceId);
   const { value, field, period, measures } = input;
   const expression = valueExpression(model, { measures }, value);
   if (!isAdditive(expression)) {
@@ -74,7 +74,7 @@ export async function explain(input: ExplainInput, allowed?: Dimension[]): Promi
     .slice(0, MOST_FIELDS);
 
   const query = (dimensions: Dimension[]) =>
-    runQuery({ dimensions, values: [value], filters, measures, sort: "category", limit: MOST_ITEMS * 2 });
+    runQuery(sourceId, { dimensions, values: [value], filters, measures, sort: "category", limit: MOST_ITEMS * 2 });
   const [total, ...results] = await Promise.all([query([field]), ...candidates.map((candidate) => query([candidate, field]))]);
 
   const totalAt = (at: string) => Number(total.rows.find((row) => row[0] === at)?.[1] ?? 0);

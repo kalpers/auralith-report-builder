@@ -8,7 +8,7 @@ import {
 import { findColumn, type Model } from "@/modules/model/types";
 import { dimensionLabel, isChart, shownDimensions, valueLabel, visualTitle, WELLS, type Well, type WellName } from "@/modules/reports/build";
 import {
-  AGGREGATIONS, GRAINS, type Aggregation, type Filter, type Grain, type Measure, type Page, type Sort, type Visual, type VisualType,
+  AGGREGATIONS, GRAINS, type Aggregation, type Filter, type Grain, type Measure, type Page, type Sort, type Source, type Visual, type VisualType,
 } from "@/modules/reports/definition";
 
 import { FilterChoice } from "./filter-choice";
@@ -32,6 +32,7 @@ const AGG_NAMES: Record<Aggregation, string> = { sum: "Sum", avg: "Average", min
 type Props = {
   model: Model;
   measures: Measure[];
+  source: Source;
   page: Page;
   visual?: Visual;
   onVisual: (change: (visual: Visual) => Visual, key?: string) => void;
@@ -127,7 +128,7 @@ function WellBox({ well, visual, model, measures, onVisual }: { well: Well; visu
   );
 }
 
-function Filters({ to, filters, model, onChange }: { to: "visual" | "page"; filters: Filter[]; model: Model; onChange: (filters: Filter[], key?: string) => void }) {
+function Filters({ to, filters, model, source, onChange }: { to: "visual" | "page"; filters: Filter[]; model: Model; source: Source; onChange: (filters: Filter[], key?: string) => void }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: `filters:${to}`, data: { to: "filters", scope: to } });
   const dragging = active?.data.current?.kind === "field" && active.data.current.item.kind === "column";
   return (
@@ -146,7 +147,7 @@ function Filters({ to, filters, model, onChange }: { to: "visual" | "page"; filt
               </button>
             </summary>
             <div className="flex max-h-56 flex-col border-t border-line p-2">
-              <FilterChoice model={model} filter={filter} onChange={(next) => onChange(filters.map((item, at) => (at === i ? next : item)), `filter:${to}:${i}`)} />
+              <FilterChoice source={source} model={model} filter={filter} onChange={(next) => onChange(filters.map((item, at) => (at === i ? next : item)), `filter:${to}:${i}`)} />
             </div>
           </details>
         );
@@ -156,11 +157,11 @@ function Filters({ to, filters, model, onChange }: { to: "visual" | "page"; filt
   );
 }
 
-export function BuildPanel({ model, measures, page, visual, onVisual, onPage, onNew }: Props) {
+export function BuildPanel({ model, measures, source, page, visual, onVisual, onPage, onNew }: Props) {
   const charted = visual && isChart(visual.type);
   const pageFilters = (
     <Section title="Filters on this page">
-      <Filters to="page" filters={page.filters} model={model} onChange={(filters, key) => onPage((now) => ({ ...now, filters }), key)} />
+      <Filters to="page" source={source} filters={page.filters} model={model} onChange={(filters, key) => onPage((now) => ({ ...now, filters }), key)} />
     </Section>
   );
   return (
@@ -242,7 +243,7 @@ export function BuildPanel({ model, measures, page, visual, onVisual, onPage, on
           )}
           {visual.type !== "text" && visual.type !== "slicer" && (
             <Section title="Filters on this visual">
-              <Filters to="visual" filters={visual.filters} model={model} onChange={(filters, key) => onVisual((now) => ({ ...now, filters }), key && `${key}:${visual.id}`)} />
+              <Filters to="visual" source={source} filters={visual.filters} model={model} onChange={(filters, key) => onVisual((now) => ({ ...now, filters }), key && `${key}:${visual.id}`)} />
             </Section>
           )}
           {pageFilters}

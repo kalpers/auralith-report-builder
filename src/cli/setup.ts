@@ -1,14 +1,19 @@
+import { randomUUID } from "node:crypto";
+
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
 import { env } from "@/config/env";
-import { reports, users } from "@/db/schema";
+import { dataSources, reports, users } from "@/db/schema";
 import { loadSampleData } from "@/db/sample-data";
+import { loadSampleSupport } from "@/db/sample-support";
 import { sampleReport } from "@/modules/reports/sample";
+import { seal } from "@/modules/sources/secret-box";
 
 const SAMPLE = "sample_sales";
+const SECOND_SAMPLE = "sample_support";
 
 /** Gets the databases ready. Safe to run again: it replaces the sample data and never touches reports. */
 async function main() {
@@ -33,20 +38,27 @@ async function main() {
     const literal = `'${password.replaceAll("'", "''")}'`;
     const [known] = await app`select 1 from pg_roles where rolname = ${role}`;
     await app.unsafe(`${known ? "alter" : "create"} role ${quoted} login nosuperuser password ${literal}`);
-    const [exists] = await app`select 1 from pg_database where datname = ${SAMPLE}`;
-    if (!exists) await app.unsafe(`create database ${SAMPLE}`);
     await app.unsafe(`revoke connect on database "${appUrl.pathname.slice(1).replaceAll('"', '""')}" from public`);
 
-    const adminUrl = new URL(appUrl);
-    adminUrl.pathname = `/${SAMPLE}`;
-    const sample = postgres(adminUrl.href, { max: 1, onnotice: () => {} });
-    try {
-      const made = await loadSampleData(sample, new Date());
-      await sample.unsafe(`grant usage on schema sales to ${quoted}; grant select on all tables in schema sales to ${quoted}`);
-      console.log(`Sample data is ready: ${made.orders} orders with ${made.items} items.`);
-    } finally {
-      await sample.end();
-    }
+    /** Fills a sample database, and lets the role for reports read it. */
+    const fill = async <Made>(name: string, schema: string, load: (sql: postgres.Sql, today: Date) => Promise<Made>) => {
+      const [exists] = await app`select 1 from pg_database where datname = ${name}`;
+      if (!exists) await app.unsafe(`create database ${name}`);
+      const adminUrl = new URL(appUrl);
+      adminUrl.pathname = `/${name}`;
+      const sample = postgres(adminUrl.href, { max: 1, onnotice: () => {} });
+      try {
+        const made = await load(sample, new Date());
+        await sample.unsafe(`grant usage on schema ${schema} to ${quoted}; grant select on all tables in schema ${schema} to ${quoted}`);
+        return made;
+      } finally {
+        await sample.end();
+      }
+    };
+    const made = await fill(SAMPLE, "sales", loadSampleData);
+    const { tickets } = await fill(SECOND_SAMPLE, "support", loadSampleSupport);
+    console.log(`Sample data is ready: ${made.orders} orders with ${made.items} items, and ${tickets} support tickets.`);
+    await addSecondSample(db, role, password);
 
     const [first] = await db.select({ id: reports.id }).from(reports).limit(1);
     if (!first) {
@@ -57,6 +69,27 @@ async function main() {
     }
   } finally {
     await app.end();
+  }
+}
+
+/** Puts the second sample on the Databases page, or gives it the role's new password. */
+async function addSecondSample(db: ReturnType<typeof drizzle>, username: string, password: string) {
+  const { DATA_SOURCE_KEY: key, APP_SERVER: server } = env();
+  if (!key) {
+    console.log('To add databases in the app, run "npm run env:create". It adds the key that is missing in .env.');
+    return;
+  }
+  // As written in .env, so it works in Docker and outside.
+  const { hostname: host, port } = new URL(`postgres://${server.written}`);
+  const place = { host, port: Number(port || 5432), database: SECOND_SAMPLE, username };
+  const rows = await db.select().from(dataSources);
+  const known = rows.find((row) => row.host === place.host && row.port === place.port && row.database === place.database && row.username === username);
+  if (known) {
+    await db.update(dataSources).set({ password: seal(password, key, known.id), updatedAt: new Date() }).where(eq(dataSources.id, known.id));
+  } else if (!rows.length) {
+    const id = randomUUID();
+    await db.insert(dataSources).values({ ...place, id, name: "Customer support (sample)", password: seal(password, key, id), tls: "off" });
+    console.log("Added the support tickets as a second database.");
   }
 }
 

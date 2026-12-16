@@ -9,11 +9,16 @@ import type { Access } from "@/modules/accounts/roles";
 
 import { post } from "./designer/data";
 
-type Item = { id: string; name: string; updatedAt: string; pages: number; visuals: number; access: Access; owner?: string };
+type Item = { id: string; name: string; updatedAt: string; pages: number; visuals: number; access: Access; owner?: string; dataSource?: string };
+type Database = { id: string | null; name: string };
 
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? "" : "s"}`;
 
-export function ReportList({ reports, canCreate }: { reports: Item[]; canCreate: boolean }) {
+export function ReportList({ reports, databases }: { reports: Item[]; databases: Database[] }) {
+  /** Only builders get a list of databases. */
+  const canCreate = databases.length > 0;
+  const many = databases.length > 1;
+  const [databaseId, setDatabaseId] = useState("");
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -30,7 +35,7 @@ export function ReportList({ reports, canCreate }: { reports: Item[]; canCreate:
   };
   const create = () =>
     run(async () => {
-      const { id } = await post<{ id: string }>("/api/reports", { name: "Untitled report" });
+      const { id } = await post<{ id: string }>("/api/reports", { name: "Untitled report", dataSourceId: databaseId || null });
       router.push(`/reports/${id}`);
     });
   const remove = (report: Item) => {
@@ -43,8 +48,16 @@ export function ReportList({ reports, canCreate }: { reports: Item[]; canCreate:
 
   return (
     <>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <h1 className="mr-auto text-2xl font-semibold tracking-tight">Reports</h1>
+        {many && (
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted">Data from</span>
+            <select className="input w-52" value={databaseId} onChange={(event) => setDatabaseId(event.target.value)}>
+              {databases.map(({ id, name }) => <option key={id ?? ""} value={id ?? ""}>{name}</option>)}
+            </select>
+          </label>
+        )}
         {canCreate && (
           <button type="button" className="button-primary" onClick={create} disabled={busy}>
             <Plus size={16} aria-hidden /> New report
@@ -65,6 +78,7 @@ export function ReportList({ reports, canCreate }: { reports: Item[]; canCreate:
                 <span className="text-sm text-muted" suppressHydrationWarning>
                   {count(report.pages, "page")}, {count(report.visuals, "visual")}. Changed{" "}
                   {new Date(report.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+                  {many && `. Data from ${report.dataSource ?? databases[0]!.name}`}
                   {report.owner && `. Shared by ${report.owner}`}
                 </span>
               </Link>

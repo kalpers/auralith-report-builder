@@ -27,11 +27,10 @@ export type BodyProps = {
   slicer?: Filter;
   onSlicer?: (filter: Filter) => void;
   asTable?: boolean;
-  /** Set for people who can only view: the saved visual their requests are for. */
-  source?: Source;
+  source: Source;
 };
 
-type Spec = QuerySpec & { source?: Source };
+type Spec = QuerySpec & { source: Source };
 
 const specFor = ({ model, visual, drill, filters, measures, source }: BodyProps): Spec | undefined => {
   const spec = visualQuery(model, visual, drill, filters, measures);

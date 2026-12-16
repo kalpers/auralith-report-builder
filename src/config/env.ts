@@ -8,9 +8,16 @@ const schema = z
     APP_BASE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3300"),
     /** The file for unexpected errors. Empty: only the terminal. */
     ERROR_LOG: z.string().default("logs/errors.log"),
+    /** Encrypts the passwords of databases added in the app. Without it, none can be added. */
+    DATA_SOURCE_KEY: z.union([z.literal("").transform(() => undefined), z.string().regex(/^[0-9a-f]{64}$/i)]).optional(),
     APP_DATABASE_HOST: z.string().regex(/^[\w.-]+:\d+$/).optional(),
   })
-  .transform(({ APP_DATABASE_HOST, ...settings }) => (APP_DATABASE_HOST ? { ...settings, ...reachedAt(APP_DATABASE_HOST, settings) } : settings));
+  .transform(({ APP_DATABASE_HOST, ...settings }) => ({
+    ...settings,
+    ...(APP_DATABASE_HOST && reachedAt(APP_DATABASE_HOST, settings)),
+    /** How the server that stores the reports is written in .env, and how it is reached from here. */
+    APP_SERVER: { written: new URL(settings.APP_DATABASE_URL).host, reached: APP_DATABASE_HOST ?? new URL(settings.APP_DATABASE_URL).host },
+  }));
 
 /**
  * In Docker, the server that stores the reports has another address than the one in .env. The data

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { HttpError } from "@/http/errors";
 import type { Model } from "@/modules/model/types";
 import { activeFilters } from "@/modules/reports/build";
-import { definitionSchema, type Dimension, type Filter, type Measure, type ReportDefinition, type Source, type Value, type Visual } from "@/modules/reports/definition";
+import { definitionSchema, type Dimension, type Filter, type Measure, type ReportDefinition, type VisualSource, type Value, type Visual } from "@/modules/reports/definition";
 
 type Asked = { dimensions: Dimension[]; values: Value[]; filters: Filter[] };
 
@@ -22,7 +22,7 @@ const refuse = () => new HttpError(403, "This isn't part of the report that was 
  * visual, and narrow them by fields on the same page. The saved filters always apply, and the measures are
  * the saved ones whatever the browser sends.
  */
-export function limitToReport(saved: ReportDefinition, source: Source, asked: Asked): { filters: Filter[]; measures: Measure[]; fields: Dimension[] } {
+export function limitToReport(saved: ReportDefinition, source: VisualSource, asked: Asked): { filters: Filter[]; measures: Measure[]; fields: Dimension[] } {
   const definition = definitionSchema.parse(saved);
   const page = definition.pages.find((item) => item.id === source.pageId);
   const visual = page?.visuals.find((item) => item.id === source.visualId);

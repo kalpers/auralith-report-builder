@@ -13,6 +13,8 @@ export const TYPE_ICONS: Record<ColumnType, typeof Hash> = { text: Type, number:
 type Props = {
   model: Model;
   measures: Measure[];
+  /** The database the fields come from. */
+  database: string;
   onAdd: (item: FieldItem) => void;
   onMeasure: (measure?: Measure) => void;
   onRefresh: () => Promise<void>;
@@ -37,7 +39,7 @@ function Field({ item, label, Icon, onAdd, children }: {
   );
 }
 
-export function FieldList({ model, measures, onAdd, onMeasure, onRefresh }: Props) {
+export function FieldList({ model, measures, database, onAdd, onMeasure, onRefresh }: Props) {
   const [search, setSearch] = useState("");
   const [showKeys, setShowKeys] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,10 @@ export function FieldList({ model, measures, onAdd, onMeasure, onRefresh }: Prop
   return (
     <aside aria-label="Fields" className="no-print flex w-60 shrink-0 flex-col border-r border-line bg-sidebar">
       <div className="flex items-center justify-between py-2 pr-2 pl-4">
-        <h2 className="text-sm font-semibold">Fields</h2>
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">Fields</h2>
+          <p className="truncate text-xs text-muted" title={`Database: ${database}`}>{database}</p>
+        </div>
         <button
           type="button" className="icon-button h-7 w-7" aria-label="Refresh fields and data" title="Refresh fields and data" disabled={busy}
           onClick={async () => {
