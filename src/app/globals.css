@@ -86,14 +86,26 @@
 /* Printing keeps only the report page. */
 @media print {
   @page {
-    size: 13.6in 8in;
-    margin: 0.1in;
+    size: landscape;
+    margin: 0.25in;
+  }
+  /* The 1280 x 720 report page, shrunk to fit both Letter and A4. */
+  .print-sheet {
+    transform: none !important;
+    zoom: 0.77;
   }
   .no-print {
     display: none !important;
   }
   * {
     print-color-adjust: exact;
+  }
+}
+
+/* For printers and browsers that keep the paper upright. */
+@media print and (orientation: portrait) {
+  .print-sheet {
+    zoom: 0.57;
   }
 }
 

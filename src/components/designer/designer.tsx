@@ -45,7 +45,8 @@ const collide: CollisionDetection = (args) => {
   return pointerWithin(args).sort((a, b) => rank(b.id) - rank(a.id));
 };
 
-const NARROW = "(max-width: 860px)";
+// Only on screens: a sheet of paper is often narrower than this, and printing keeps the designed layout.
+const NARROW = "screen and (max-width: 860px)";
 const useNarrow = () =>
   useSyncExternalStore(
     (listener) => {
@@ -450,7 +451,7 @@ function Canvas({ sheet, editing, stacked, empty, onBackground, children }: Canv
           <div
             ref={setNodeRef}
             style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT, transform: `scale(${scale})`, visibility: scale ? "visible" : "hidden" }}
-            className={`relative origin-top-left overflow-hidden rounded-lg bg-canvas shadow-sm print:transform-none! print:shadow-none ${isOver ? "outline-2 outline-accent outline-dashed" : "outline-1 outline-line"} print:outline-none`}
+            className={`relative origin-top-left overflow-hidden rounded-lg bg-canvas shadow-sm print-sheet print:shadow-none ${isOver ? "outline-2 outline-accent outline-dashed" : "outline-1 outline-line"} print:outline-none`}
           >
             {children(scale || 1, setGuides)}
             {guides.map((guide) => (
