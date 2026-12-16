@@ -14,6 +14,7 @@ import { dimensionLabel, shownDimensions, shownValues, valueLabel, type DrillPat
 import type { Filter, Format, Measure, Visual } from "@/modules/reports/definition";
 
 import { fillPeriods, formatDimension, formatValue, valueFormat } from "./format";
+import { isPrinting } from "./printing";
 import { CHART_THEMES, colorSlots, useThemeName, type ChartTheme } from "./theme";
 
 echarts.use([BarChart, LineChart, PieChart, ScatterChart, GridComponent, LegendComponent, TooltipComponent, LegacyGridContainLabel, SVGRenderer]);
@@ -289,7 +290,10 @@ export function Chart(props: Input & { label: string; onSelect?: (filters: Filte
   }, []);
 
   useEffect(() => {
-    chart.current?.setOption(option, { notMerge: true });
+    // A chart made as printing starts would be caught partway through its opening animation.
+    chart.current?.setOption(isPrinting() ? { ...option, animation: false } : option, { notMerge: true });
+    // The library draws on the next frame, and the browser may not wait for one before printing.
+    if (isPrinting()) chart.current?.getZr().flush();
   });
 
   useEffect(() => {

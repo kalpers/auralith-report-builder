@@ -100,13 +100,14 @@ npm run lint
 npm run typecheck
 npm run test:unit
 npm run test:integration      # needs db:setup; compares with SQL written by hand, and tries every route without permission
+npm run test:e2e              # needs db:setup; builds, then clicks through the app in Edge
 npm run build
 ```
 
-Accounts and reports made by tests go to their own database, `auralith_reports_test`.
+Accounts and reports made by tests go to their own databases, `auralith_reports_test` and `auralith_reports_e2e`.
 
 ## Not built yet
 
-Single sign-on, two-step sign-in, an audit log, rules for which rows each person sees, sending email, links between tables without foreign keys, other databases, and browser tests.
+Single sign-on, two-step sign-in, an audit log, rules for which rows each person sees, sending email, links between tables without foreign keys, other databases.
 
 License: AGPL-3.0.
