@@ -11,6 +11,9 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    env:
+      # Docker Hub limits how often GitHub's shared machines may download, so CI uses Google's copy of it.
+      POSTGRES_IMAGE: mirror.gcr.io/library/postgres:17-alpine
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
