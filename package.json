@@ -20,7 +20,10 @@
     "env:create": "node scripts/create-env.mjs",
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx src/cli/setup.ts",
-    "admin:link": "tsx src/cli/admin.ts"
+    "admin:link": "tsx src/cli/admin.ts",
+    "docker:up": "docker compose build app && docker compose up -d --wait app",
+    "docker:stop": "docker compose stop app",
+    "docker:admin": "docker compose exec app npm run --silent admin:link --"
   },
   "dependencies": {
     "@dnd-kit/core": "6.3.1",

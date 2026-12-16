@@ -21,6 +21,18 @@ The first administrator becomes the owner of the reports made before there were 
 
 `db:setup` is safe to repeat. It replaces the sample data and leaves reports alone.
 
+### Try it in Docker
+
+Runs the built app in a container, beside the development server and with the same reports and accounts. It's for testing on this computer, not for sharing with others.
+
+```
+npm run docker:up      # builds the image, runs db:setup, then http://localhost:3301
+npm run docker:admin -- --email you@example.com --name "Your Name"   # only if you have no account yet
+npm run docker:stop    # stops the app and leaves PostgreSQL running
+```
+
+It needs `.env` but not `npm ci`. Run `docker:up` again after changing the code. If it doesn't start, look at `docker compose logs setup app`.
+
 ### Report on your own database
 
 Set `DATA_DATABASE_URL` in `.env` to it, and restart. Use a role that can only read:
@@ -30,6 +42,8 @@ create role report_reader login password '...';
 grant usage on schema public to report_reader;
 grant select on all tables in schema public to report_reader;
 ```
+
+In Docker, `127.0.0.1` means the container. For a database on this computer, use `host.docker.internal` as its address.
 
 The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them.
 

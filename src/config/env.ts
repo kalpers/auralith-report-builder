@@ -1,11 +1,26 @@
 import { loadEnvConfig } from "@next/env";
 import { z } from "zod";
 
-const schema = z.object({
-  APP_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  DATA_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-  APP_BASE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3300"),
-});
+const schema = z
+  .object({
+    APP_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    DATA_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    APP_BASE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3300"),
+    APP_DATABASE_HOST: z.string().regex(/^[\w.-]+:\d+$/).optional(),
+  })
+  .transform(({ APP_DATABASE_HOST, ...settings }) => (APP_DATABASE_HOST ? { ...settings, ...reachedAt(APP_DATABASE_HOST, settings) } : settings));
+
+/**
+ * In Docker, the server that stores the reports has another address than the one in .env. The data
+ * address changes with it only when it is on that same server: your own database stays where it is.
+ */
+export function reachedAt(host: string, urls: { APP_DATABASE_URL: string; DATA_DATABASE_URL: string }) {
+  const app = new URL(urls.APP_DATABASE_URL);
+  const data = new URL(urls.DATA_DATABASE_URL);
+  if (data.host === app.host) data.host = host;
+  app.host = host;
+  return { APP_DATABASE_URL: app.href, DATA_DATABASE_URL: data.href };
+}
 
 let cached: z.infer<typeof schema> | undefined;
 
