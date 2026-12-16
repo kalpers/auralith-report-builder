@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { openReport, signIn } from "./helpers";
+import { openReport, printAllPages, signIn } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await signIn(page);
@@ -60,4 +60,15 @@ test("a table too long for its visual is shrunk to print whole", async ({ page }
   expect(await hidden()).toBeLessThanOrEqual(0);
   await page.evaluate(() => dispatchEvent(new Event("afterprint")));
   expect(await hidden()).toBeGreaterThan(0);
+});
+
+test("prints every page, each with its data, and goes back to the report", async ({ page }) => {
+  const sheets = await printAllPages(page);
+  expect(sheets).toHaveLength(2);
+  expect(sheets[0]).toContain("$62.8M");
+  expect(sheets[1]).toContain("Spend and revenue together");
+  expect(sheets[1]).toContain("$31.57");
+  expect(sheets.join()).not.toContain("Loading");
+  await expect(page.getByRole("region", { name: "Revenue", exact: true })).toBeVisible();
+  await expect(page.locator(".print-sheet")).toHaveCount(1);
 });

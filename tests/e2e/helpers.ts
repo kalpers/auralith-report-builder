@@ -27,3 +27,18 @@ export async function drag(page: Page, from: Locator, to: Locator) {
   await page.mouse.move(...(await middle(to)), { steps: 12 });
   await page.mouse.up();
 }
+
+/** Prints all pages, and returns the text of each sheet as it was when the print window would open. */
+export async function printAllPages(page: Page): Promise<string[]> {
+  await page.evaluate(() => {
+    window.print = () => {
+      dispatchEvent(new Event("beforeprint"));
+      document.body.dataset.printed = JSON.stringify([...document.querySelectorAll(".print-sheet")].map((sheet) => sheet.textContent));
+      dispatchEvent(new Event("afterprint"));
+    };
+  });
+  await page.getByRole("button", { name: "Print or save as PDF" }).click();
+  await page.getByRole("menuitem", { name: /^All \d+ pages$/ }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-printed", /./);
+  return JSON.parse((await page.locator("body").getAttribute("data-printed"))!) as string[];
+}

@@ -63,7 +63,7 @@ Viewers are held to the report by the server. A query has to name a saved visual
 | **Describe a visual** | Type "monthly revenue by region". It matches words to field names on the spot, with no AI service, and says which words it didn't understand. |
 | **Explain a change** | Pick a month and see which regions, channels or products moved it most |
 | **Open SQL** | Every visual shows the query behind it |
-| **Share** | Accounts, private and shared reports, view or edit access, present mode, print or PDF, CSV, dark mode, a phone layout for reading |
+| **Share** | Accounts, private and shared reports, view or edit access, present mode, print or PDF of one page or all, CSV, dark mode, a phone layout for reading |
 
 ## How it works
 

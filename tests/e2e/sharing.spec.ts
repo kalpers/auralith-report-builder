@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { openReport, signIn } from "./helpers";
+import { openReport, printAllPages, signIn } from "./helpers";
 
 test("a wrong password is refused", async ({ page }) => {
   await page.goto("/sign-in");
@@ -39,6 +39,12 @@ test("an invited viewer sees a report only once it is shared, and can't change i
   await viewer.getByRole("button", { name: "Options for Revenue by region" }).click();
   await expect(viewer.getByRole("menuitem", { name: "Download as CSV" })).toBeVisible();
   await expect(viewer.getByRole("menuitem", { name: "Show the SQL" })).toHaveCount(0);
+
+  // A viewer's queries name the page they are for, so pages they aren't looking at must name their own.
+  await viewer.keyboard.press("Escape");
+  const sheets = await printAllPages(viewer);
+  expect(sheets[1]).toContain("$31.57");
+  expect(sheets[1]).toContain("$340,085");
 
   expect((await viewer.goto("/people"))!.status()).toBe(404);
   await viewer.context().close();

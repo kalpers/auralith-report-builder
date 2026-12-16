@@ -47,6 +47,8 @@ async function load(key: string) {
   notify();
 }
 
+export const isLoadingData = () => [...cache.values()].includes(PENDING);
+
 export function refreshData() {
   cache.clear();
   notify();

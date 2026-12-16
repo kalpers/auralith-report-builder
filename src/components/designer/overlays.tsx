@@ -47,7 +47,7 @@ export function Menu({ label, icon, items }: { label: string; icon: React.ReactN
       </button>
       {at &&
         createPortal(
-          <div ref={list} role="menu" aria-label={label} style={at} onKeyDown={keys} className="fixed z-50 min-w-48 rounded-lg border border-line bg-raised p-1 shadow-lg">
+          <div ref={list} role="menu" aria-label={label} style={at} onKeyDown={keys} className="no-print fixed z-50 min-w-48 rounded-lg border border-line bg-raised p-1 shadow-lg">
             {items.map((item) => (
               <button
                 key={item.label} type="button" role="menuitem"
