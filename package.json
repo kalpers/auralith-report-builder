@@ -21,6 +21,8 @@
     "db:generate": "drizzle-kit generate",
     "db:setup": "tsx src/cli/setup.ts",
     "admin:link": "tsx src/cli/admin.ts",
+    "backup": "tsx src/cli/backup.ts backup",
+    "restore": "tsx src/cli/backup.ts restore",
     "docker:up": "docker compose build app && docker compose up -d --wait app",
     "docker:stop": "docker compose stop app",
     "docker:admin": "docker compose exec app npm run --silent admin:link --"

@@ -1,6 +1,7 @@
-# Never sent to the image build: secrets, history and build output.
+# Never sent to the image build: secrets, backups, history and build output.
 **/.env
 **/.env.*
+backups/
 .git/
 .github/
 .claude/
