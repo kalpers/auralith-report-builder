@@ -11,8 +11,15 @@ export type ModelColumn = {
 export type ModelTable = { key: string; schema: string; name: string; label: string; columns: ModelColumn[] };
 
 /** Many rows of `from` match one row of `to`, so joining this way never repeats a row. */
-export type Relationship = { from: string; to: string; columns: [string, string][] };
+export type Relationship = {
+  from: string;
+  to: string;
+  columns: [string, string][];
+  /** Set when an administrator added it. Without `unique`, each query checks that `to` has no repeated rows. */
+  link?: { id: string; unique: boolean };
+};
 
+/** Foreign keys come first, then the added links, oldest first. */
 export type Model = { tables: ModelTable[]; relationships: Relationship[] };
 
 export function humanize(name: string) {
@@ -25,16 +32,42 @@ export const findTable = (model: Model, key: string) => model.tables.find((table
 export const findColumn = (model: Model, table: string, column: string) =>
   findTable(model, table)?.columns.find((item) => item.name === column);
 
-/** Every table that can be joined from `base` without repeating its rows, and the joins that get there. */
+/**
+ * Every table that can be joined from `base` without repeating its rows, and the joins that get there.
+ * An added link is only followed where foreign keys and older links don't lead, so adding one never
+ * changes how the tables of an existing report are joined.
+ */
 export function reachableFrom(model: Model, base: string): Map<string, Relationship[]> {
-  const paths = new Map<string, Relationship[]>([[base, []]]);
-  const queue = [base];
-  for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
-    for (const edge of model.relationships) {
-      if (edge.from !== current || paths.has(edge.to)) continue;
-      paths.set(edge.to, [...paths.get(current)!, edge]);
-      queue.push(edge.to);
+  const paths = new Map<string, Relationship[]>();
+  const reach = (start: string, path: Relationship[]) => {
+    paths.set(start, path);
+    const queue = [start];
+    for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
+      for (const edge of model.relationships) {
+        if (edge.link || edge.from !== current || paths.has(edge.to)) continue;
+        paths.set(edge.to, [...paths.get(current)!, edge]);
+        queue.push(edge.to);
+      }
     }
+  };
+  reach(base, []);
+  for (;;) {
+    const next = model.relationships.find((edge) => edge.link && paths.has(edge.from) && !paths.has(edge.to));
+    if (!next) return paths;
+    reach(next.to, [...paths.get(next.from)!, next]);
   }
-  return paths;
+}
+
+/** The first of `tables` that can reach all of `wanted`. One that could before a link was added stays the choice after it. */
+export function findBase(model: Model, tables: string[], wanted: string[]): string | undefined {
+  const keys = model.relationships.filter((edge) => !edge.link).length;
+  for (let count = keys; count <= model.relationships.length; count++) {
+    const older = { ...model, relationships: model.relationships.slice(0, count) };
+    const base = tables.find((table) => {
+      const reach = reachableFrom(older, table);
+      return wanted.every((other) => reach.has(other));
+    });
+    if (base !== undefined) return base;
+  }
+  return undefined;
 }

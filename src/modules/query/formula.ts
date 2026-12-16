@@ -1,4 +1,4 @@
-import { findTable, reachableFrom, type Model, type ModelTable } from "@/modules/model/types";
+import { findBase, findTable, type Model, type ModelTable } from "@/modules/model/types";
 import { AGGREGATIONS, type Aggregation, type Measure } from "@/modules/reports/definition";
 
 /** A problem the person building the report can fix. The message is shown to them. */
@@ -244,11 +244,8 @@ export function isAdditive(expression: Expression): boolean {
 /** The table whose rows an aggregation adds up: the one that can reach every other table it uses. */
 export function baseTable(model: Model, aggregate: Aggregate): string {
   const used = rowTables(aggregate.argument);
-  const base = used.find((table) => {
-    const reach = reachableFrom(model, table);
-    return used.every((other) => reach.has(other));
-  });
+  const base = findBase(model, used, used);
   if (base) return base;
   const names = used.map((key) => findTable(model, key)?.label ?? key).join(" and ");
-  throw new ReportError(`${names} can't be used in one function, because no foreign key leads from one to the other.`);
+  throw new ReportError(`${names} can't be used in one function, because no link leads from one to the other.`);
 }

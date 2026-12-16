@@ -92,7 +92,7 @@ describe("every route", () => {
   });
 
   it("keeps people and databases to administrators", async () => {
-    for (const [method, route] of [["POST", "data-sources"], ["PUT", "data-sources/[id]"], ["DELETE", "data-sources/[id]"], ["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
+    for (const [method, route] of [["POST", "data-sources"], ["PUT", "data-sources/[id]"], ["DELETE", "data-sources/[id]"], ["POST", "links"], ["DELETE", "links/[id]"], ["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
       expect((await call(people.owner.session, method, route, {}, people.admin.id)).status, route).toBe(403);
       expect((await call(people.viewer.session, method, route, {}, people.admin.id)).status, route).toBe(403);
     }

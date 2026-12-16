@@ -58,6 +58,21 @@ export const dataSources = pgTable("data_sources", {
   updatedAt: instant("updated_at").notNull().defaultNow(),
 });
 
+/** Links between tables that no foreign key joins. Many rows of `fromTable` match one row of `toTable`. */
+export const tableLinks = pgTable(
+  "table_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Empty: the database in .env. */
+    dataSourceId: uuid("data_source_id").references(() => dataSources.id, { onDelete: "cascade" }),
+    fromTable: text("from_table").notNull(),
+    toTable: text("to_table").notNull(),
+    columns: jsonb("columns").$type<[from: string, to: string][]>().notNull(),
+    createdAt: instant("created_at").notNull().defaultNow(),
+  },
+  (table) => [index("table_links_data_source_id_idx").on(table.dataSourceId)],
+);
+
 export const reports = pgTable(
   "reports",
   {

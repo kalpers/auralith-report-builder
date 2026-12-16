@@ -9,6 +9,7 @@ Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first:
 - `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `introspect.ts` and `store.ts`.
 - Log unexpected errors through `logError()`, never `console.error(error)`: database errors carry the values people typed or stored.
 - Reach a report's database only through `openSource()`, and never leave the `source` out of a query: two databases can have the same table names.
+- Whatever runs compiled SQL must first run its `checks`, in the same snapshot: the values an added link relies on may have started to repeat.
 - Saved database passwords only leave `src/modules/sources` to open a connection. A changed server needs the password typed again.
 - React components never touch the database. `process.env` is read only in `src/config/`.
 - The report format is saved data. Additions must be optional, or raise `version` and convert old reports.

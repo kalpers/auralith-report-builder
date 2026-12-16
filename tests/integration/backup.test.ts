@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "@/config/env";
 import { appDb, closeConnections } from "@/db";
 import { backup, restore } from "@/db/backup";
-import { accountLinks, dataSources, reports, reportShares, sessions, signInFailures, users } from "@/db/schema";
+import { accountLinks, dataSources, reports, reportShares, sessions, signInFailures, tableLinks, users } from "@/db/schema";
 import { sampleReport } from "@/modules/reports/sample";
 
 import { testDatabaseUrl } from "../database";
@@ -36,6 +36,7 @@ const everything = () => ask(`
   select 'user' as kind, to_jsonb(u)::text as row from users u
   union all select 'report', to_jsonb(r)::text from reports r
   union all select 'source', to_jsonb(d)::text from data_sources d
+  union all select 'link', to_jsonb(l)::text from table_links l
   union all select 'share', to_jsonb(s)::text from report_shares s
   order by 1, 2`);
 const databases = () => ask(`select datname from pg_database where datname like '${name}%' order by 1`);
@@ -43,12 +44,13 @@ const databases = () => ask(`select datname from pg_database where datname like 
 beforeAll(async () => { folder = await mkdtemp(path.join(tmpdir(), "auralith-backup-")); });
 
 beforeEach(async () => {
-  await ask("truncate users, reports, data_sources, sign_in_failures cascade");
+  await ask("truncate users, reports, data_sources, table_links, sign_in_failures cascade");
   const [owner, viewer] = await appDb().insert(users).values([
     { email: "owner@example.test", name: "Zoë O'Brien", role: "admin", passwordHash: "hash" },
     { email: "viewer@example.test", name: "Viewer", role: "viewer" },
   ]).returning();
   const [source] = await appDb().insert(dataSources).values({ name: "Shop", host: "db.example.test", port: 5432, database: "shop", username: "reader", password: "sealed", tls: "verify" }).returning();
+  await appDb().insert(tableLinks).values({ dataSourceId: source!.id, fromTable: "shop.sales", toTable: "shop.items", columns: [["item", "code"]] });
   const [report] = await appDb().insert(reports).values({ dataSourceId: source!.id, name: "Sales € 日本", definition: sampleReport(), ownerId: owner!.id, revision: 7 }).returning();
   await appDb().insert(reportShares).values({ reportId: report!.id, userId: viewer!.id, canEdit: false });
   const expiresAt = new Date(Date.now() + 60_000);
