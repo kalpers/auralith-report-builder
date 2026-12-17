@@ -17,6 +17,8 @@ export type CompiledQuery = {
   skippedFilters: string[];
   /** To run first, in the same snapshot. A row that comes back means totals would count twice, for the reason in `problem`. */
   checks: { text: string; problem: string }[];
+  /** The order of the rows, by the names of the query's own columns. */
+  order: string[];
 };
 
 function columnOf(model: Model, field: Dimension): ModelColumn {
@@ -119,7 +121,7 @@ export function compile(dialect: Dialect, model: Model, spec: QuerySpec, rules: 
         const alias = `t${aliases.size}`;
         joins.push(`left join ${tableSql(dialect, model, edge.to)} ${alias} on ${joinedOn(dialect, edge, aliases.get(edge.from)!, alias)}`);
         aliases.set(edge.to, alias);
-        if (edge.link && !edge.link.unique) checks.set(edge.link.id, { text: repeatedSql(dialect, model, edge), problem: repeatedProblem(model, edge) });
+        if (edge.mayRepeat || edge.link?.unique === false) checks.set(JSON.stringify([edge.to, edge.columns]), { text: repeatedSql(dialect, model, edge), problem: repeatedProblem(model, edge) });
       }
       return aliases.get(table)!;
     };
@@ -199,7 +201,7 @@ export function compile(dialect: Dialect, model: Model, spec: QuerySpec, rules: 
   const labels = dimensions.map((name, i) => (dimensions.length > 1 && columnOf(model, spec.dimensions[i]!).type === "text" ? dialect.label(name) : name));
   const text = `with parts as (\n${parts.join("\nunion all\n")}\n)\n${dialect.first(Math.trunc(spec.limit) + 1, [...labels, ...measures].join(", "), rest, order)}`;
   if (params.length > dialect.mostValues) throw new ReportError(`This question uses ${params.length.toLocaleString("en")} values, and this database takes at most ${dialect.mostValues.toLocaleString("en")} at once. Choose fewer values in the filters.`);
-  return { text, params, additive: expressions.map(isAdditive), skippedFilters: [...skipped], checks: [...checks.values()] };
+  return { text, params, additive: expressions.map(isAdditive), skippedFilters: [...skipped], checks: [...checks.values()], order };
 }
 
 /** The table to read when there are only dimensions: one that can reach them all. */

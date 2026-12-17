@@ -103,7 +103,7 @@ function State({ link, model }: { link: TableLink; model: Model }) {
     <p className="text-sm text-muted">
       {used.link!.unique
         ? `The database makes sure that these values never repeat in ${link.to}.`
-        : `Each query checks that these values don't repeat in ${link.to}. A unique index there makes that unnecessary.`}
+        : `Each query checks that these values don't repeat in ${link.to}. A unique index there makes that unnecessary, if the database enforces it.`}
     </p>
   );
 }

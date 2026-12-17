@@ -2,7 +2,7 @@ import { withLinks, type Catalog } from "@/modules/model/links";
 import { withNames } from "@/modules/model/names";
 import type { Model } from "@/modules/model/types";
 import type { QuerySpec } from "@/modules/reports/definition";
-import type { Database, Read, Refusal } from "@/modules/sources/engines/database";
+import type { Database, Refusal } from "@/modules/sources/engines/database";
 import { listLinks } from "@/modules/sources/links";
 import { listNames } from "@/modules/sources/names";
 import { rulesFor } from "@/modules/sources/row-rules";
@@ -56,15 +56,11 @@ export async function runQuery(person: { id: string }, sourceId: string | null, 
   const [model, rules] = await Promise.all([modelOf(sourceId, database), rulesFor(person, sourceId)]);
   const query = compile(database.dialect, model, spec, rules);
   const started = performance.now();
-  const answer = async (read: Read) => {
-    for (const { text, problem } of query.checks) {
-      if ((await read(text)).length) throw new ReportError(problem);
-    }
-    return (await read(query.text, query.params)) as Cell[][];
-  };
   try {
     // One snapshot, so no row can come in between the check and the totals.
-    const rows = query.checks.length ? await database.inSnapshot(answer) : await answer(database.read);
+    const answer = query.checks.length ? await database.readChecked(query) : { rows: await database.read(query.text, query.params) };
+    if (answer.problem !== undefined) throw new ReportError(answer.problem);
+    const rows = answer.rows as Cell[][];
     return {
       rows: rows.slice(0, spec.limit),
       truncated: rows.length > spec.limit,

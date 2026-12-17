@@ -2,7 +2,7 @@ import postgres, { type Sql } from "postgres";
 
 import { postgresDialect } from "@/modules/query/postgres-dialect";
 
-import type { DataAddress, Database, Read, Refusal } from "./database";
+import { checkedWith, type DataAddress, type Database, type Read, type Refusal } from "./database";
 import { readCatalog } from "./postgres-catalog";
 
 /** Report queries: read only, in UTC, and stopped after 15 seconds. The role should be read only too. */
@@ -38,8 +38,7 @@ function database(sql: Sql): PostgresDatabase {
     sql,
     dialect: postgresDialect,
     read: readOn(sql),
-    inSnapshot: async <T>(work: (read: Read) => Promise<T>) =>
-      (await sql.begin("isolation level repeatable read read only", (tx) => work(readOn(tx)))) as T,
+    readChecked: async (query) => sql.begin("isolation level repeatable read read only", (tx) => checkedWith(readOn(tx), query)),
     catalog: () => readCatalog(sql),
     risks: async () => {
       const [found] = await sql<{ accounts: boolean; writes: boolean }[]>`

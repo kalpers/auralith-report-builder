@@ -14,7 +14,7 @@ import { ENGINE_NAMES, type DataSourceInput, type TlsMode } from "./rules";
 import { seal, unseal } from "./secret-box";
 
 type Row = typeof dataSources.$inferSelect;
-type Login = Omit<DataSourceInput, "name">;
+type Login = Omit<DataSourceInput, "name" | "warehouse" | "role"> & Pick<DataAddress, "warehouse" | "role">;
 
 const SSL: Record<TlsMode, DataAddress["ssl"]> = { off: false, encrypt: "require", verify: "verify-full" };
 
@@ -30,12 +30,12 @@ function key() {
 }
 
 /** In Docker, the server that stores the reports has another address. See `reachedAt` in config/env.ts. */
-function addressOf({ engine, tls, host, port, database, username, password }: Login): DataAddress {
+function addressOf({ engine, tls, host, port, database, username, password, warehouse, role }: Login): DataAddress {
   const { written, reached } = env().APP_SERVER;
   const sameName = (address: string) => address.replace(/^localhost:/, "127.0.0.1:");
   const [there, at] = reached.split(":");
   const moved = engine === "postgres" && sameName(`${host}:${port}`) === sameName(written) && at;
-  return { engine, database, username, password, host: moved ? there! : host, port: moved ? Number(at) : port, ssl: SSL[tls] };
+  return { engine, database, username, password, warehouse, role, host: moved ? there! : host, port: moved ? Number(at) : port, ssl: SSL[tls] };
 }
 
 export async function findSource(id: string): Promise<Row> {
@@ -75,9 +75,9 @@ export async function sourceChoices(): Promise<{ id: string | null; name: string
 
 /** For administrators. Never with the password. */
 export async function listSources() {
-  const { id, name, engine, host, port, database, username, tls } = dataSources;
+  const { id, name, engine, host, port, database, username, tls, warehouse, role } = dataSources;
   return appDb()
-    .select({ id, name, engine, host, port, database, username, tls, reports: count(reports.id) })
+    .select({ id, name, engine, host, port, database, username, tls, warehouse, role, reports: count(reports.id) })
     .from(dataSources)
     .leftJoin(reports, eq(reports.dataSourceId, id))
     .groupBy(id)
@@ -87,11 +87,20 @@ export type ListedSource = Awaited<ReturnType<typeof listSources>>[number];
 
 /** Why a connection failed, in words that help someone fix it. Other errors stay as they are. */
 function explained(error: unknown, refusal: Refusal | undefined, { engine, host, port, database, tls }: Login): unknown {
+  if (engine === "snowflake") {
+    const { code = "", message } = error as { code?: string; message: string };
+    if (code === "CONNECT_KEY") return new ReportError("This private key can't be read. Paste the whole file, with its BEGIN and END lines. A key with a passphrase doesn't work.");
+    if (refusal === "wrong-login") return new ReportError("Snowflake refused this user and key. Check the account's address and the user name, and that the user has the public key that belongs to this private key.");
+    // About the warehouse, role or database. Snowflake says it best, and only administrators see it.
+    if ((error as Error).name === "SnowflakeError" && !code.startsWith("CONNECT_") && refusal !== "too-slow") return new ReportError(`Snowflake answered: ${message.slice(0, 300)}`);
+    if (refusal === "too-slow") return new ReportError("Snowflake took longer than 15 seconds. Its warehouse may have been starting, so try again.");
+  }
   if (refusal === "wrong-login") return new ReportError("The server refused this user name and password.");
   if (refusal === "no-database") return new ReportError(`The server has no database called "${database}"${engine === "sqlserver" ? ", or this user isn't allowed to open it" : ""}.`);
   if (refusal === "not-allowed") return new ReportError(`This user isn't allowed to open the database "${database}".`);
   if (refusal === "too-many-connections") return new ReportError("The server has too many connections open. Try again in a moment.");
-  const { code = "" } = error as { code?: string };
+  // For web addresses, the reason is one step further back.
+  const { code = "" } = (engine === "snowflake" ? ((error as Error).cause ?? error) : error) as { code?: string };
   if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/.test(code)) {
     return new ReportError("The server's certificate can't be checked: it is self-signed, out of date or made for another address.");
   }
@@ -112,8 +121,8 @@ async function check(login: Login): Promise<{ tables: number; warning?: string }
     if (accounts) throw new ReportError("This is where Auralith keeps its accounts and reports, so it can't be reported on.");
     const { tables } = (await database.catalog()).model;
     if (!tables.length) throw new ReportError(`This user can't read any tables in "${login.database}". Give it SELECT on the tables to report on.`);
-    const warning = login.engine === "sqlserver"
-      ? "This user can also change data. SQL Server can't make a connection read only, so use a user that can only read."
+    const warning = login.engine !== "postgres"
+      ? `This user can also change data. ${ENGINE_NAMES[login.engine]} can't make a connection read only, so use a user that can only read.`
       : "This user can also change data. Auralith only reads, but a user that can only read is safer.";
     return { tables: tables.length, ...(writes && { warning }) };
   } catch (error) {
@@ -126,7 +135,14 @@ async function check(login: Login): Promise<{ tables: number; warning?: string }
 const taken = () => new ReportError("There already is a database with this name.");
 const codeOf = (error: unknown) => (error as { cause?: { code?: string } }).cause?.code;
 
-export async function addSource({ password, ...rest }: DataSourceInput, by: Actor) {
+/** Empty settings are kept as nothing, and only the kind that uses them keeps them. */
+const settled = <T extends Omit<DataSourceInput, "password">>(input: T) => {
+  const only = (value?: string) => (input.engine === "snowflake" && value) || null;
+  return { ...input, warehouse: only(input.warehouse), role: only(input.role) };
+};
+
+export async function addSource({ password, ...input }: DataSourceInput, by: Actor) {
+  const rest = settled(input);
   const id = randomUUID();
   const sealed = seal(password, key(), id);
   const checked = await check({ ...rest, password });
@@ -138,21 +154,22 @@ export async function addSource({ password, ...rest }: DataSourceInput, by: Acto
   return { id, ...checked };
 }
 
-const PARTS = { name: "name", engine: "kind", host: "server", port: "port", database: "database", username: "user", tls: "encryption" } as const;
+const PARTS = { name: "name", engine: "kind", host: "server", port: "port", database: "database", username: "user", tls: "encryption", warehouse: "warehouse", role: "role" } as const;
 
 /** What changed in a connection, in words. Never the password itself. */
-function connectionChange(before: Row, after: Omit<DataSourceInput, "password">, newPassword: boolean): string {
+function connectionChange(before: Row, after: Omit<Row, "id" | "password" | "createdAt" | "updatedAt">, newPassword: boolean): string {
   const changed = (Object.keys(PARTS) as (keyof typeof PARTS)[]).filter((part) => before[part] !== after[part]);
-  return [...changed.map((part) => `${PARTS[part]} from ${before[part]} to ${after[part]}`), ...(newPassword ? ["password typed again"] : [])].join(", ");
+  return [...changed.map((part) => `${PARTS[part]} from ${before[part] ?? "(none)"} to ${after[part] ?? "(none)"}`), ...(newPassword ? ["password typed again"] : [])].join(", ");
 }
 
-export async function changeSource(id: string, { password, ...rest }: DataSourceInput, by: Actor) {
+export async function changeSource(id: string, { password, ...input }: DataSourceInput, by: Actor) {
+  const rest = settled(input);
   const row = await findSource(id);
   // The saved password only ever goes to the server it was entered for, and as well protected as then.
   const sameServer = (["engine", "host", "port", "username", "tls"] as const).every((part) => row[part] === rest[part]);
   if (!password && !sameServer) throw new ReportError("Enter the password again, because it would go to another server or be sent in another way.");
 
-  const reconnects = password !== "" || row.database !== rest.database;
+  const reconnects = password !== "" || (["database", "warehouse", "role"] as const).some((part) => row[part] !== rest[part]);
   const checked = reconnects ? await check({ ...rest, password: password || passwordOf(row) }) : {};
   try {
     await appDb().transaction(async (tx) => {
