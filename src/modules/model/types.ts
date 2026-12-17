@@ -13,6 +13,8 @@ export type ModelColumn = Notes & {
   /** For people. */
   label: string;
   type: ColumnType;
+  /** How the database stores it, for databases whose SQL depends on that. Only their dialect reads it. */
+  storage?: string;
   /** An ID used to join tables. The field list hides these at first. */
   isKey: boolean;
 };

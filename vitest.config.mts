@@ -18,6 +18,18 @@ export default defineConfig({
           testTimeout: 20_000,
         },
       },
+      {
+        extends: true,
+        test: {
+          name: "sqlserver",
+          environment: "node",
+          setupFiles: ["tests/integration/test-database.ts"],
+          include: ["tests/sqlserver/**/*.test.ts"],
+          fileParallelism: false,
+          testTimeout: 30_000,
+          hookTimeout: 120_000,
+        },
+      },
     ],
   },
 });

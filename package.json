@@ -1,7 +1,7 @@
 {
   "name": "auralith-report-builder",
   "version": "0.1.0",
-  "description": "Self-hosted drag-and-drop report builder for PostgreSQL",
+  "description": "Self-hosted drag-and-drop report builder for PostgreSQL and SQL Server",
   "private": true,
   "license": "AGPL-3.0-only",
   "engines": {
@@ -13,9 +13,10 @@
     "start": "next start -H 127.0.0.1 -p 3300",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --project unit --project integration",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:sqlserver": "vitest run --project sqlserver",
     "test:e2e": "next build && playwright test",
     "env:create": "node scripts/create-env.mjs",
     "db:generate": "drizzle-kit generate",
@@ -23,6 +24,8 @@
     "admin:link": "tsx src/cli/admin.ts",
     "backup": "tsx src/cli/backup.ts backup",
     "restore": "tsx src/cli/backup.ts restore",
+    "sqlserver:up": "docker compose --profile sqlserver up -d --wait sqlserver && tsx src/cli/sql-server.ts",
+    "sqlserver:stop": "docker compose stop sqlserver",
     "docker:up": "docker compose build app && docker compose up -d --wait app",
     "docker:stop": "docker compose stop app",
     "docker:admin": "docker compose exec app npm run --silent admin:link --"
@@ -33,6 +36,7 @@
     "drizzle-orm": "0.45.4",
     "echarts": "6.1.0",
     "lucide-react": "1.86.0",
+    "mssql": "12.8.8",
     "next": "16.4.6",
     "postgres": "4.1.1",
     "react": "19.3.1",
@@ -43,6 +47,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.1",
     "@tailwindcss/postcss": "4.3.5",
+    "@types/mssql": "12.3.2",
     "@types/node": "26.6.7",
     "@types/react": "19.3.1",
     "@types/react-dom": "19.3.0",

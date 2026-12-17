@@ -1,13 +1,13 @@
 # Auralith Report Builder
 
-Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first: it has the commands, the folders and the decisions.
+Self-hosted drag-and-drop report builder for PostgreSQL and SQL Server. Read `README.md` first: it has the commands, the folders and the decisions.
 
 ## Rules
 - Wrong numbers are the worst bug here. A change to `src/modules/query` needs an integration test that compares with SQL written by hand.
 - Names in SQL come only from the model, through `quote()`. Values are always parameters.
-- What differs between kinds of databases goes in `query/dialect.ts` (the SQL) or `sources/engines` (connections, reading the tables, error codes). Nothing else may depend on PostgreSQL, except report storage.
+- What differs between kinds of databases goes in `query/*-dialect.ts` (the SQL) or `sources/engines` (connections, reading the tables, error codes). Nothing else may depend on PostgreSQL, except report storage. A change to either also needs `npm run test:sqlserver`.
 - Problems a person can fix throw `ReportError`, with a message in plain words. It is shown to them as written.
-- `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `store.ts`. The same goes for `query/dialect.ts`.
+- `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `store.ts`. The same goes for the dialects in `query`.
 - Log unexpected errors through `logError()`, never `console.error(error)`: database errors carry the values people typed or stored.
 - Reach a report's database only through `openSource()`, and never leave the `source` out of a query: two databases can have the same table names.
 - Whatever runs compiled SQL must first run its `checks`, in the same snapshot: the values an added link relies on may have started to repeat.
@@ -26,4 +26,4 @@ Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first:
 - Keep the app bound to 127.0.0.1, behind an HTTPS proxy when shared, and keep the checks in `src/proxy.ts`.
 
 ## Conventions
-The same as the other Auralith projects: files `kebab-case.ts`, types `PascalCase`, functions `camelCase`, database `snake_case`, UUID keys, `TIMESTAMPTZ` instants. Ports: web 3300, PostgreSQL 5435. Run tests in PowerShell.
+The same as the other Auralith projects: files `kebab-case.ts`, types `PascalCase`, functions `camelCase`, database `snake_case`, UUID keys, `TIMESTAMPTZ` instants. Ports: web 3300, PostgreSQL 5435, SQL Server for tests 5436. Run tests in PowerShell.

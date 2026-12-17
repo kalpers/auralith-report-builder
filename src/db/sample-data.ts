@@ -57,8 +57,8 @@ const SEASON = [0.86, 0.84, 0.95, 0.97, 1.0, 0.96, 0.92, 0.98, 1.05, 1.1, 1.28, 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** Makes the sample tables. `today` sets the end: the last full month before it. */
-export async function loadSampleData(sql: Sql, today: Date) {
+/** The rows of the sample tables. `today` sets the end: the last full month before it. */
+export function makeSampleData(today: Date) {
   const random = randomizer(20261216);
   const pick = <Item extends { weight: number }>(items: Item[]) => {
     let left = random() * items.reduce((sum, item) => sum + item.weight, 0);
@@ -125,6 +125,21 @@ export async function loadSampleData(sql: Sql, today: Date) {
     }
   }
 
+  return {
+    calendar,
+    regions: REGIONS.map((region, i) => ({ id: i + 1, region: region.name, country: region.country })),
+    channels: CHANNELS.map((channel, i) => ({ id: i + 1, channel: channel.name })),
+    products: PRODUCTS.map(([category, product, , cost], i) => ({ id: i + 1, category, product, unit_cost: cost })),
+    customers: customers.map(({ name, ...customer }) => ({ ...customer, customer: name })),
+    orders,
+    order_items: items,
+    marketing_spend: spend,
+  };
+}
+
+/** Makes the sample tables in PostgreSQL. */
+export async function loadSampleData(sql: Sql, today: Date) {
+  const data = makeSampleData(today);
   await sql.begin(async (tx) => {
     await tx.unsafe(`
       drop schema if exists sales cascade;
@@ -150,19 +165,11 @@ export async function loadSampleData(sql: Sql, today: Date) {
         region_id int not null references sales.regions,
         channel_id int not null references sales.channels, amount numeric(12, 2) not null);
     `);
-    const insert = async (table: string, rows: Record<string, string | number | boolean>[]) => {
+    for (const [table, rows] of Object.entries(data)) {
       for (let i = 0; i < rows.length; i += 4000) {
         await tx`insert into ${tx(`sales.${table}`)} ${tx(rows.slice(i, i + 4000))}`;
       }
-    };
-    await insert("calendar", calendar);
-    await insert("regions", REGIONS.map((region, i) => ({ id: i + 1, region: region.name, country: region.country })));
-    await insert("channels", CHANNELS.map((channel, i) => ({ id: i + 1, channel: channel.name })));
-    await insert("products", PRODUCTS.map(([category, product, , cost], i) => ({ id: i + 1, category, product, unit_cost: cost })));
-    await insert("customers", customers.map(({ name, ...customer }) => ({ ...customer, customer: name })));
-    await insert("orders", orders);
-    await insert("order_items", items);
-    await insert("marketing_spend", spend);
+    }
     await tx.unsafe(`
       create index on sales.orders (order_date);
       create index on sales.orders (customer_id);
@@ -172,5 +179,5 @@ export async function loadSampleData(sql: Sql, today: Date) {
     `);
   });
   await sql.unsafe("analyze");
-  return { orders: orders.length, items: items.length };
+  return { orders: data.orders.length, items: data.order_items.length };
 }

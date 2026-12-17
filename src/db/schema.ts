@@ -4,7 +4,7 @@ import type { ReportDefinition } from "@/modules/reports/definition";
 
 import { EVERYONE, ROLES } from "../modules/accounts/roles";
 import { AUDIT_KINDS } from "../modules/audit/kinds";
-import { TLS_MODES } from "../modules/sources/rules";
+import { ENGINES, TLS_MODES } from "../modules/sources/rules";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -62,6 +62,7 @@ export const auditLog = pgTable(
 export const dataSources = pgTable("data_sources", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull().unique(),
+  engine: text("engine", { enum: ENGINES }).notNull().default("postgres"),
   host: text("host").notNull(),
   port: integer("port").notNull(),
   database: text("database").notNull(),

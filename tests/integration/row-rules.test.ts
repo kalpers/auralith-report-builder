@@ -40,7 +40,7 @@ beforeAll(async () => {
   ]).returning({ id: users.id })) as [{ id: string }, { id: string }];
   const reader = new URL(env().DATA_DATABASE_URL);
   ({ id: support } = await addSource({
-    name: "Support", host: reader.hostname, port: Number(reader.port), database: "sample_support", tls: "off",
+    engine: "postgres", name: "Support", host: reader.hostname, port: Number(reader.port), database: "sample_support", tls: "off",
     username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),
   }, by));
 });

@@ -4,7 +4,7 @@ import { AGGREGATIONS, type Aggregation, type Measure } from "@/modules/reports/
 /** A problem the person building the report can fix. The message is shown to them. */
 export class ReportError extends Error {}
 
-type Operator = "+" | "-" | "*" | "/";
+export type Operator = "+" | "-" | "*" | "/";
 
 type Node =
   | { kind: "number"; value: string }

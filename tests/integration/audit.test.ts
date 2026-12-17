@@ -104,7 +104,7 @@ describe("what is recorded", () => {
     const reader = new URL(env().DATA_DATABASE_URL);
     const password = decodeURIComponent(reader.password);
     secrets.push(password);
-    const login = { name: "Help", host: reader.hostname, port: Number(reader.port), database: "sample_support", username: decodeURIComponent(reader.username), tls: "off" as const };
+    const login = { engine: "postgres" as const, name: "Help", host: reader.hostname, port: Number(reader.port), database: "sample_support", username: decodeURIComponent(reader.username), tls: "off" as const };
     const { id } = await addSource({ ...login, password }, ada);
     await expect(addSource({ ...login, password }, ada)).rejects.toThrow("already");
     await changeSource(id, { ...login, password: "" }, ada);
@@ -119,7 +119,7 @@ describe("what is recorded", () => {
     await removeSource(id, ada);
     const place = `sample_support at ${login.host}:${login.port}, as the user ${login.username}`;
     expect(await summaries()).toEqual([
-      `Added the database "Help": ${place}.`,
+      `Added the PostgreSQL database "Help": ${place}.`,
       'Changed the database "Help": name from Help to Help desk, password typed again.',
       'Added a table link from support.tickets to support.departments in "Help desk", where topic = topic.',
       'Removed the table link from support.tickets to support.departments in "Help desk", where topic = topic.',

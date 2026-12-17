@@ -1,0 +1,1 @@
+ALTER TABLE "data_sources" ADD COLUMN "engine" text DEFAULT 'postgres' NOT NULL;

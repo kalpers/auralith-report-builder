@@ -10,6 +10,8 @@ const schema = z
     ERROR_LOG: z.string().default("logs/errors.log"),
     /** Encrypts the passwords of databases added in the app. Without it, none can be added. */
     DATA_SOURCE_KEY: z.union([z.literal("").transform(() => undefined), z.string().regex(/^[0-9a-f]{64}$/i)]).optional(),
+    /** The administrator of the SQL Server test container. The app itself never uses it. */
+    SQLSERVER_PASSWORD: z.string().optional(),
     APP_DATABASE_HOST: z.string().regex(/^[\w.-]+:\d+$/).optional(),
   })
   .transform(({ APP_DATABASE_HOST, ...settings }) => ({

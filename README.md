@@ -1,6 +1,6 @@
 # Auralith Report Builder
 
-A self-hosted report builder for PostgreSQL. Drag fields onto a page, and it picks a chart, writes the SQL and keeps the numbers right.
+A self-hosted report builder for PostgreSQL and SQL Server. Drag fields onto a page, and it picks a chart, writes the SQL and keeps the numbers right.
 
 **Status: early version (0.1), with accounts and sharing. It only answers on this computer until you put an HTTPS proxy in front of it.**
 
@@ -45,6 +45,21 @@ grant usage on schema public to report_reader;
 grant select on all tables in schema public to report_reader;
 ```
 
+For SQL Server, choose that kind and use a login like this, in the database to report on:
+
+```sql
+create login report_reader with password = '...';
+create user report_reader for login report_reader;
+grant select on schema::dbo to report_reader;   -- for each schema to report on
+```
+
+- **SQL Server can't make a connection read only**, as PostgreSQL does for this app. The app only sends SELECT, but what really protects your data is a login that can't write. The app warns you about one that can.
+- It needs a user name and password, and a port. Windows and Microsoft Entra sign-in don't work, and neither do instance names such as `SERVER\SQLEXPRESS`.
+- Texts that your database treats as equal, such as `West` and `west`, count as one.
+- Table links can't join `varchar` to `nvarchar` in databases with an older collation (`SQL_...`), because the two compare differently.
+- A query with an unchecked table link takes a snapshot. If your database doesn't allow those (`ALLOW_SNAPSHOT_ISOLATION`), it locks the rows it reads, and changes to them wait until it is done.
+- It is tested with SQL Server 2022.
+
 In Docker, `127.0.0.1` means the container. For a database on this computer, use `host.docker.internal` as its address.
 
 - The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them, or a link you add yourself.
@@ -53,6 +68,15 @@ In Docker, `127.0.0.1` means the container. For a database on this computer, use
 - The database in `.env` (`DATA_DATABASE_URL`) is always there too. To replace the sample with your own, change it and restart.
 - Passwords are stored encrypted with `DATA_SOURCE_KEY` from `.env`, and are never shown again. Without that key they can't be read, and an administrator has to enter each one again.
 - Turn on encryption for a database on another computer. Only "check the server's certificate" also protects against someone who pretends to be that server.
+
+### Try SQL Server
+
+```
+npm run sqlserver:up      # SQL Server 2022 on port 5436, with the sample sales data, added to the Databases page
+npm run sqlserver:stop
+```
+
+This needs about 2 GB of memory and 2.2 GB on disk. It uses Microsoft's free Developer edition, which is for testing only. Starting it accepts [Microsoft's license terms](https://go.microsoft.com/fwlink/?linkid=857698).
 
 ### Link tables without foreign keys
 
@@ -156,14 +180,14 @@ Viewers are held to the report by the server. A query has to name a saved visual
 ```text
 Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as validated JSON
                           |
-                          +------> your databases     SELECT only, 15 second limit
+                          +------> your databases     PostgreSQL or SQL Server, SELECT only, 15 second limit
 ```
 
 | Folder | Holds |
 |---|---|
 | `src/modules/model` | The tables, columns and links of a database, with your own links and names added |
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
-| `src/modules/sources/engines` | Connects to PostgreSQL and reads its tables, columns and foreign keys. Other kinds of databases go here too. |
+| `src/modules/sources/engines` | Connects to PostgreSQL or SQL Server, and reads their tables, columns and foreign keys |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
 | `src/modules/audit` | The activity log: who did what |
@@ -182,7 +206,8 @@ Decisions worth knowing:
 - **One axis for each unit.** Values in different units get separate panels, never a second axis.
 - **Accounts.** Passwords are hashed with Argon2id. Sessions and links are random, and only their hashes are stored. A hidden report answers the same as a missing one.
 - **Databases never mix.** Every question to the server names its database or its saved visual, and answers are kept by that.
-- **Safe SQL.** Names come only from the model and filter values are always parameters. The connection is read only, and the role should be too.
+- **Safe SQL.** Names come only from the model and filter values are always parameters. The connection is read only where the database can enforce it, and the role always should be.
+- **Exact on every database.** SQL Server rounds decimals silently when a calculation needs many digits. The app works out beforehand whether one fits, and otherwise uses floating point.
 
 ## Check
 
@@ -191,6 +216,7 @@ npm run lint
 npm run typecheck
 npm run test:unit
 npm run test:integration      # needs db:setup; compares with SQL written by hand, and tries every route without permission
+npm run test:sqlserver        # needs sqlserver:up; compares SQL Server with PostgreSQL, and with SQL written by hand
 npm run test:e2e              # needs db:setup; builds, then clicks through the app in Edge
 npm run build
 ```
@@ -199,6 +225,6 @@ Accounts and reports made by tests go to their own databases, `auralith_reports_
 
 ## Not built yet
 
-Single sign-on, two-step sign-in, sending email, other databases.
+Single sign-on, two-step sign-in, sending email, databases other than PostgreSQL and SQL Server.
 
 License: AGPL-3.0.

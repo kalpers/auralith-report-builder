@@ -61,5 +61,23 @@ services:
       setup:
         condition: service_completed_successfully
 
+  # For testing reports on SQL Server: `npm run sqlserver:up`. Needs about 2 GB of memory, and keeps nothing.
+  sqlserver:
+    profiles: [sqlserver]
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${SQLSERVER_PASSWORD:-}
+      MSSQL_MEMORY_LIMIT_MB: "2048"
+    ports:
+      - "127.0.0.1:5436:1433"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S 127.0.0.1 -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'select 1' -b > /dev/null"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 20
+
 volumes:
   postgres_data:

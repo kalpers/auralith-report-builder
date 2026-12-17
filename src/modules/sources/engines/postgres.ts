@@ -1,6 +1,6 @@
 import postgres, { type Sql } from "postgres";
 
-import { postgresDialect } from "@/modules/query/dialect";
+import { postgresDialect } from "@/modules/query/postgres-dialect";
 
 import type { DataAddress, Database, Read, Refusal } from "./database";
 import { readCatalog } from "./postgres-catalog";
@@ -63,5 +63,5 @@ function database(sql: Sql): PostgresDatabase {
 export const openPostgresUrl = (url: string, max: number) => database(postgres(url, { ...REPORTING, max }));
 
 /** A database that was added in the app. Connections nobody uses are closed after a minute. */
-export const openPostgres = (address: DataAddress, max: number): Database =>
-  database(postgres({ ...address, ...REPORTING, max, idle_timeout: 60, connect_timeout: 10 }));
+export const openPostgres = ({ host, port, database: name, username, password, ssl }: DataAddress, max: number): Database =>
+  database(postgres({ host, port, database: name, username, password, ssl, ...REPORTING, max, idle_timeout: 60, connect_timeout: 10 }));
