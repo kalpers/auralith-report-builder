@@ -1,0 +1,1 @@
+ALTER TABLE "data_sources" ADD COLUMN "keep_minutes" integer DEFAULT 5 NOT NULL;

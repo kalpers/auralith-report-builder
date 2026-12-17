@@ -83,7 +83,7 @@ grant role report_reader to user report_reader;
 
 On the Databases page, choose Snowflake and fill in the account's address (`<organization>-<account>.snowflakecomputing.com`), the warehouse, and the private key as the password.
 
-- **Queries cost credits.** Each visual starts its own query, and so does each filter or refresh. Use a small warehouse that suspends itself, and set a resource monitor in Snowflake.
+- **Queries cost credits.** Each visual starts its own query, and so does each filter or refresh. Keeping answers longer saves queries (see "Open reports faster"). Use a small warehouse that suspends itself, and set a resource monitor in Snowflake.
 - **Snowflake can't make a connection read only.** The app only sends SELECT, but what really protects your data is a role that can't write.
 - **Snowflake doesn't enforce keys.** A primary key there can hold the same value twice, which would count totals twice. So each query that joins tables also checks them, and shows a message instead of a wrong number. That makes queries somewhat slower.
 - Names made without quotes are in capitals in Snowflake, such as `ORDER_ITEMS`. Use "Field names" to give them clearer ones.
@@ -112,7 +112,7 @@ This needs about 2 GB of memory and 2.2 GB on disk. It uses Microsoft's free Dev
 Many databases don't say which tables belong together. On the Databases page, choose "Table links" and say which columns match. To try it, link `support.tickets` to `support.departments` on `topic` in the support sample.
 
 - A link goes from a table with many rows to one where each value occurs once. The app checks that in the data and refuses the link otherwise, because totals would count twice.
-- Data changes later. Unless the database itself keeps those values unique, each query checks them again, and shows a message instead of a wrong number. A unique index makes that check unnecessary.
+- Data changes later. Unless the database itself keeps those values unique, each query to it checks them again, and shows a message instead of a wrong number. A unique index makes that check unnecessary.
 - A link counts at once for every report on that database, and filters can reach more visuals through it. It never replaces a way that foreign keys or older links already lead.
 - Rows without a match stay in the totals, under blank.
 
@@ -136,6 +136,16 @@ On the Databases page, choose "Row rules" to let a person see only some rows, su
 - Tables that don't lead there can't be limited. A visual that counts or lists them on their own shows a message, unless you tick the table in the rule. Joined to rows the person may see, they show what belongs to those rows.
 - If a link, table or field that a rule needs disappears, the person gets a message, never more data.
 - Rules aren't for administrators, who can remove them. Filters and formulas saved in a report can still be read by the people it is shared with.
+
+### Open reports faster
+
+Answers are kept for 5 minutes, so opening a report again, or sharing it with others, doesn't run every query again. Each report says when its numbers were read, and has a button to refresh them.
+
+- Choose another time for each database on the Databases page, up to 1 hour, or turn it off. For the database in `.env`, set `DATA_KEEP_MINUTES` and restart.
+- **Changes in your data can take that long to show.** Visuals on one page can be read at different times too. The report then shows both the oldest and the newest time. After a refresh they all come from that moment or later.
+- A kept answer only goes to people who may see the same rows. Access and row rules are checked each time, so a change to those counts at once. So do changes to table links and to the database's settings.
+- The check for repeated values belongs to the answer, and is kept with it.
+- Answers are only in the app's memory, up to about 100 MB, and never on disk. Restarting the app forgets them.
 
 ### See who did what
 
@@ -234,6 +244,7 @@ Decisions worth knowing:
 - **Row rules close, never open.** They are part of every query a person runs. A table they can't limit is refused unless an administrator opened it.
 - **One axis for each unit.** Values in different units get separate panels, never a second axis.
 - **Accounts.** Passwords are hashed with Argon2id. Sessions and links are random, and only their hashes are stored. A hidden report answers the same as a missing one.
+- **Kept answers stay honest.** They are found by the finished SQL and all its values, which include the person's row rules. They belong to one set of database settings, and say when they were read.
 - **Databases never mix.** Every question to the server names its database or its saved visual, and answers are kept by that.
 - **Safe SQL.** Names come only from the model and filter values are always parameters. The connection is read only where the database can enforce it, and the role always should be.
 - **Exact on every database.** SQL Server and Snowflake round decimals silently when a calculation needs many digits. The app works out beforehand whether one fits, and otherwise uses floating point.

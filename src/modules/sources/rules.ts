@@ -14,6 +14,10 @@ export const ENGINE_NAMES: Record<Engine, string> = { postgres: "PostgreSQL", sq
 export const TLS_MODES = ["off", "encrypt", "verify"] as const;
 export type TlsMode = (typeof TLS_MODES)[number];
 
+/** How long answers are kept, unless someone chooses another time. */
+export const USUAL_KEEP_MINUTES = 5;
+export const MOST_KEEP_MINUTES = 1440;
+
 const short = (what: string, max: number) => z.string(`Enter ${what}.`).trim().min(1, `Enter ${what}.`).max(max, `That is too long for ${what}.`);
 // The most SQL Server allows. PostgreSQL allows 63.
 const named = (what: string) => short(what, 128);
@@ -31,6 +35,8 @@ const sourceFields = z.object({
   /** Only for Snowflake. */
   warehouse: z.string().trim().max(255).optional(),
   role: z.string().trim().max(255).optional(),
+  /** 0: never. Empty: as it was, or the usual time for a new database. */
+  keepMinutes: z.coerce.number("Choose how long to keep answers.").int("Choose how long to keep answers.").min(0, "Choose how long to keep answers.").max(MOST_KEEP_MINUTES, "Answers can be kept for a day at most.").optional(),
 });
 
 /** A key goes to this address, so it has to be Snowflake's. */

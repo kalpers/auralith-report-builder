@@ -18,12 +18,17 @@ test("a second database is added, and a report on it keeps to its own fields", a
   await page.getByLabel("Port").fill(reader.port);
   await page.getByLabel("Database", { exact: true }).fill("sample_support");
   await page.getByLabel("User").fill(decodeURIComponent(reader.username));
+  await expect(page.getByLabel("Keep answers for")).toHaveValue("5");
+  await page.getByLabel("Keep answers for").selectOption("15 minutes");
   await page.getByLabel("Password").fill("not the password");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("The server refused this user name and password.")).toBeVisible();
   await page.getByLabel("Password").fill(decodeURIComponent(reader.password));
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("status")).toContainText("3 tables can be read");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await expect(page.getByLabel("Keep answers for")).toHaveValue("15");
+  await page.getByRole("button", { name: "Cancel" }).click();
 
   // Tickets only say which department they belong to once the tables are linked.
   await page.getByRole("link", { name: "Table links in Help desk" }).click();

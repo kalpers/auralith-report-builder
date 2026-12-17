@@ -59,7 +59,7 @@ beforeEach(async () => {
       (4, 3, 2, 'c', 80, now(), 'c'), (5, 2, 1, 'gone', 160, now(), null), (6, null, null, null, 320, now(), null);
     grant usage on schema shop to ${login.username};
     grant select on all tables in schema shop to ${login.username};`);
-  source = (await addSource({ ...login, engine: "postgres", name: "Shop", host: reader.hostname, port: Number(reader.port), database: SHOP, tls: "off" }, by)).id;
+  source = (await addSource({ ...login, engine: "postgres", name: "Shop", host: reader.hostname, port: Number(reader.port), database: SHOP, tls: "off", keepMinutes: 0 }, by)).id;
 });
 
 afterAll(async () => {

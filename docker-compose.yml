@@ -11,6 +11,7 @@ x-app: &app
   environment:
     APP_DATABASE_URL: ${APP_DATABASE_URL:-}
     DATA_DATABASE_URL: ${DATA_DATABASE_URL:-}
+    DATA_KEEP_MINUTES: ${DATA_KEEP_MINUTES:-5}
     DATA_SOURCE_KEY: ${DATA_SOURCE_KEY:-}
     APP_DATABASE_HOST: postgres:5432
     APP_BASE_URL: http://localhost:3301

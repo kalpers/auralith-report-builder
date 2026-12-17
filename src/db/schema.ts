@@ -4,7 +4,7 @@ import type { ReportDefinition } from "@/modules/reports/definition";
 
 import { EVERYONE, ROLES } from "../modules/accounts/roles";
 import { AUDIT_KINDS } from "../modules/audit/kinds";
-import { ENGINES, TLS_MODES } from "../modules/sources/rules";
+import { ENGINES, TLS_MODES, USUAL_KEEP_MINUTES } from "../modules/sources/rules";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -73,6 +73,8 @@ export const dataSources = pgTable("data_sources", {
   /** Only for Snowflake. */
   warehouse: text("warehouse"),
   role: text("role"),
+  /** How long answers are kept in memory. 0: never. */
+  keepMinutes: integer("keep_minutes").notNull().default(USUAL_KEEP_MINUTES),
   createdAt: instant("created_at").notNull().defaultNow(),
   /** Also tells the open connections that they are out of date. */
   updatedAt: instant("updated_at").notNull().defaultNow(),

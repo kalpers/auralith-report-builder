@@ -108,7 +108,7 @@ describe("what is recorded", () => {
     const { id } = await addSource({ ...login, password }, ada);
     await expect(addSource({ ...login, password }, ada)).rejects.toThrow("already");
     await changeSource(id, { ...login, password: "" }, ada);
-    await changeSource(id, { ...login, name: "Help desk", password }, ada);
+    await changeSource(id, { ...login, name: "Help desk", password, keepMinutes: 15 }, ada);
     await addLink({ dataSourceId: id, from: "support.tickets", to: "support.departments", columns: [["topic", "topic"]] }, ada);
     await removeLink((await listLinks(id))[0]!.id, ada);
     await saveNames({ dataSourceId: id, fields: [{ table: "support.tickets", column: "priority", label: "Urgency", description: "", hidden: false }, { table: "support.departments", column: null, label: "", description: "", hidden: true }] }, ada);
@@ -120,7 +120,7 @@ describe("what is recorded", () => {
     const place = `sample_support at ${login.host}:${login.port}, as the user ${login.username}`;
     expect(await summaries()).toEqual([
       `Added the PostgreSQL database "Help": ${place}.`,
-      'Changed the database "Help": name from Help to Help desk, password typed again.',
+      'Changed the database "Help": name from Help to Help desk, minutes to keep answers from 5 to 15, password typed again.',
       'Added a table link from support.tickets to support.departments in "Help desk", where topic = topic.',
       'Removed the table link from support.tickets to support.departments in "Help desk", where topic = topic.',
       `Changed field names in "Help desk": support.tickets.priority ("Urgency"), support.departments (the database's own name, hidden).`,
