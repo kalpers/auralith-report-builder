@@ -5,6 +5,8 @@ import { dataSources, reports, reportShares, users } from "@/db/schema";
 import { HttpError, noReport } from "@/http/errors";
 import { accessTo, canBuild, type Access, type Everyone } from "@/modules/accounts/roles";
 import type { Person } from "@/modules/accounts/sign-in";
+import { record } from "@/modules/audit/log";
+import { difference, listed, who } from "@/modules/audit/words";
 import { ReportError } from "@/modules/query/formula";
 import { findSource } from "@/modules/sources/sources";
 
@@ -76,7 +78,14 @@ export async function saveReport(person: Person, id: string, revision: number, n
 
 export async function deleteReport(person: Person, id: string) {
   await getReport(person, id, "owner");
-  await appDb().delete(reports).where(eq(reports.id, id));
+  await appDb().transaction(async (tx) => {
+    const [report] = await tx.select({ name: reports.name, everyone: reports.everyone }).from(reports).where(eq(reports.id, id)).for("update");
+    if (!report) return;
+    const [share] = await tx.select({ userId: reportShares.userId }).from(reportShares).where(eq(reportShares.reportId, id)).limit(1);
+    await tx.delete(reports).where(eq(reports.id, id));
+    // Administrators read the log, and don't see private reports.
+    await record(tx, person, "reports", share || report.everyone !== "none" ? `Deleted the shared report "${report.name}".` : "Deleted a private report.");
+  });
 }
 
 export type Sharing = { everyone: Everyone; shares: { userId: string; canEdit: boolean }[] };
@@ -96,16 +105,39 @@ export async function getSharing(person: Person, id: string) {
   return { everyone: report.everyone, shares: shares.filter((share) => known.has(share.userId)), people };
 }
 
+const EVERYONE_MAY: Record<Everyone, string> = { none: "only people on its list may open it", view: "everyone may view it", edit: "everyone may edit it" };
+
+/** What changed in who may open a report, in words. Empty: nothing. */
+function sharingChange(before: Sharing, after: Sharing, people: Map<string, string>): string {
+  const had = new Map(before.shares.map((share) => [share.userId, share.canEdit]));
+  const given = (canEdit: boolean) =>
+    listed(after.shares.filter((share) => share.canEdit === canEdit && had.get(share.userId) !== canEdit).map((share) => people.get(share.userId)!));
+  const { removed } = difference([...had.keys()], after.shares.map((share) => share.userId));
+  return [
+    before.everyone !== after.everyone && EVERYONE_MAY[after.everyone],
+    given(false) && `may view it: ${given(false)}`,
+    given(true) && `may edit it: ${given(true)}`,
+    removed.length > 0 && `no longer on its list: ${listed(removed.map((id) => people.get(id)!))}`,
+  ].filter(Boolean).join("; ");
+}
+
 export async function setSharing(person: Person, id: string, { everyone, shares }: Sharing) {
   await getReport(person, id, "owner");
   const ids = shares.map((share) => share.userId);
   if (new Set(ids).size !== ids.length || ids.includes(person.id)) throw new ReportError("Each person can be listed once, without you.");
   await appDb().transaction(async (tx) => {
     // Locks the report, so two changes at once can't mix.
+    const [report] = await tx.select({ name: reports.name, everyone: reports.everyone }).from(reports).where(eq(reports.id, id)).for("update");
+    if (!report) throw noReport();
     await tx.update(reports).set({ everyone }).where(eq(reports.id, id));
-    const known = ids.length ? await tx.select({ id: users.id }).from(users).where(and(inArray(users.id, ids), isNull(users.disabledAt))) : [];
+    const before = await tx.select({ userId: reportShares.userId, canEdit: reportShares.canEdit }).from(reportShares).where(eq(reportShares.reportId, id));
+    const involved = [...new Set([...ids, ...before.map((share) => share.userId)])];
+    const found = involved.length ? await tx.select().from(users).where(inArray(users.id, involved)) : [];
+    const known = found.filter((user) => !user.disabledAt && ids.includes(user.id));
     if (known.length !== ids.length) throw new ReportError("Someone on the list no longer has an account.");
     await tx.delete(reportShares).where(eq(reportShares.reportId, id));
     if (shares.length) await tx.insert(reportShares).values(shares.map((share) => ({ reportId: id, ...share })));
+    const change = sharingChange({ everyone: report.everyone, shares: before }, { everyone, shares }, new Map(found.map((user) => [user.id, who(user)])));
+    if (change) await record(tx, person, "reports", `Changed who can open "${report.name}": ${change}.`);
   });
 }

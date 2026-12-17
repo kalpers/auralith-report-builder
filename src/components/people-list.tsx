@@ -5,15 +5,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import type { ListedPerson } from "@/modules/accounts/people";
-import { canBuild, type Role } from "@/modules/accounts/roles";
+import { canBuild, ROLE_NAMES, ROLES } from "@/modules/accounts/roles";
 
 import { Problem, useRequest } from "./account-forms";
 import { post } from "./designer/data";
 
-const ROLE_NAMES: Record<Role, string> = { admin: "Administrator", builder: "Builder", viewer: "Viewer" };
-
 const RoleOptions = () =>
-  (Object.keys(ROLE_NAMES) as Role[]).map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>);
+  ROLES.map((role) => <option key={role} value={role}>{ROLE_NAMES[role]}</option>);
 
 export function PeopleList({ people, selfId }: { people: ListedPerson[]; selfId: string }) {
   const router = useRouter();

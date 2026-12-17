@@ -16,6 +16,7 @@ import { testDatabaseUrl } from "../database";
 
 /** Someone without row rules. */
 const anyone = { id: randomUUID() };
+const by = { name: "Ada", email: "ada@example.test" };
 
 /** A shop without foreign keys, except from sales to stores. */
 const SHOP = "auralith_links_test";
@@ -38,7 +39,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  if (source) await removeSource(source);
+  if (source) await removeSource(source, by);
   await shop.unsafe(`
     drop schema if exists shop cascade;
     create schema shop;
@@ -58,7 +59,7 @@ beforeEach(async () => {
       (4, 3, 2, 'c', 80, now(), 'c'), (5, 2, 1, 'gone', 160, now(), null), (6, null, null, null, 320, now(), null);
     grant usage on schema shop to ${login.username};
     grant select on all tables in schema shop to ${login.username};`);
-  source = (await addSource({ ...login, name: "Shop", host: reader.hostname, port: Number(reader.port), database: SHOP, tls: "off" })).id;
+  source = (await addSource({ ...login, name: "Shop", host: reader.hostname, port: Number(reader.port), database: SHOP, tls: "off" }, by)).id;
 });
 
 afterAll(async () => {
@@ -67,7 +68,7 @@ afterAll(async () => {
   await onServer(`drop database if exists ${SHOP} with (force)`);
 });
 
-const link = (from: string, to: string, ...columns: [string, string][]) => addLink({ dataSourceId: source, from: `shop.${from}`, to: `shop.${to}`, columns });
+const link = (from: string, to: string, ...columns: [string, string][]) => addLink({ dataSourceId: source, from: `shop.${from}`, to: `shop.${to}`, columns }, by);
 const toItems = () => link("sales", "items", ["company", "company"], ["item", "code"]);
 const field = (table: string, column: string): Dimension => ({ table: `shop.${table}`, column });
 const amount: Value = { type: "column", table: "shop.sales", column: "amount", agg: "sum" };
@@ -194,11 +195,11 @@ describe("a new link", () => {
     expect(await listLinks(null)).toEqual([]);
     expect((await getModel(null)).relationships.some((edge) => edge.link)).toBe(false);
     const [saved] = await listLinks(source);
-    await removeLink(saved!.id);
-    await expect(removeLink(saved!.id)).rejects.toThrow("already removed");
+    await removeLink(saved!.id, by);
+    await expect(removeLink(saved!.id, by)).rejects.toThrow("already removed");
     await expect(ask([field("items", "kind")])).rejects.toThrow("no link leads");
     await toItems();
-    await removeSource(source);
+    await removeSource(source, by);
     source = "";
     expect(await appDb().select().from(tableLinks)).toEqual([]);
   });

@@ -16,6 +16,7 @@ import { testDatabaseUrl } from "../database";
 
 /** Someone without row rules. */
 const anyone = { id: randomUUID() };
+const by = { name: "Ada", email: "ada@example.test" };
 
 /** A database with the same table names as the sample, and other numbers. Any mix-up shows at once. */
 const TWIN = "auralith_twin_test";
@@ -55,7 +56,7 @@ beforeAll(async () => {
     insert into sales.marketing_spend values (1, 1, 10), (2, 1, 5.5), (3, 2, 7);
     grant usage on schema sales to ${login.username};
     grant select on all tables in schema sales to ${login.username};`));
-  twin = (await addSource(login)).id;
+  twin = (await addSource(login, by)).id;
 });
 
 afterAll(async () => {
@@ -85,7 +86,7 @@ describe("reports on two databases", () => {
     const person = { ...user!, role: "builder" as const };
     const id = await createReport(person, "On the twin", twin);
     expect(await getReport(person, id)).toMatchObject({ dataSourceId: twin });
-    await expect(removeSource(twin)).rejects.toThrow("still use this database");
+    await expect(removeSource(twin, by)).rejects.toThrow("still use this database");
     await deleteReport(person, id);
     await expect(createReport(person, "Nowhere", "00000000-0000-4000-8000-000000000000")).rejects.toThrow("was removed");
   });
@@ -100,10 +101,10 @@ describe("the connection", () => {
   });
 
   it("is read only, even for a user that could write", async () => {
-    const { id, warning } = await addSource({ ...login, ...asAdmin, name: "Too much" });
+    const { id, warning } = await addSource({ ...login, ...asAdmin, name: "Too much" }, by);
     expect(warning).toContain("can also change data");
     await expect((await openSource(id)).unsafe("delete from sales.marketing_spend")).rejects.toThrow("read-only");
-    await removeSource(id);
+    await removeSource(id, by);
     await expect(openSource(id)).rejects.toThrow("was removed");
   });
 
@@ -118,7 +119,7 @@ describe("the connection", () => {
     ["a database without readable tables", { database: "postgres" }, "can't read any tables"],
     ["a name that is taken", {}, "already is a database with this name"],
   ] as const)("says what is wrong with %s, and saves nothing", async (_name, change, message) => {
-    await expect(addSource({ ...login, ...change })).rejects.toThrow(message);
+    await expect(addSource({ ...login, ...change }, by)).rejects.toThrow(message);
     expect(await listSources()).toHaveLength(1);
   });
 
@@ -128,16 +129,16 @@ describe("the connection", () => {
 
   it("needs the password again before it goes to another server, user or kind of connection", async () => {
     for (const change of [{ host: "other.example.test" }, { port: 1 }, { username: "other" }, { tls: "encrypt" as const }]) {
-      await expect(changeSource(twin, { ...login, ...change, password: "" })).rejects.toThrow("Enter the password again");
+      await expect(changeSource(twin, { ...login, ...change, password: "" }, by)).rejects.toThrow("Enter the password again");
     }
   });
 
   it("follows a change at once, with the fields and numbers of the new database", async () => {
     await rowsOf(twin);
-    await changeSource(twin, { ...login, name: "Moved", password: "", database: reader.pathname.slice(1) });
+    await changeSource(twin, { ...login, name: "Moved", password: "", database: reader.pathname.slice(1) }, by);
     expect((await getModel(twin)).tables).toHaveLength(8);
     expect(await rowsOf(twin)).toEqual(await rowsOf(null));
-    await changeSource(twin, { ...login, password: "" });
+    await changeSource(twin, { ...login, password: "" }, by);
     expect(await rowsOf(twin)).toEqual([["Moon", 7], ["North", 15.5]]);
   });
 
@@ -145,9 +146,9 @@ describe("the connection", () => {
     const server = env().APP_SERVER;
     try {
       env().APP_SERVER = { written: "127.0.0.1:1", reached: `${login.host}:${login.port}` };
-      const { id } = await addSource({ ...login, name: "Moved server", host: "localhost", port: 1 });
+      const { id } = await addSource({ ...login, name: "Moved server", host: "localhost", port: 1 }, by);
       expect(await rowsOf(id)).toEqual(await rowsOf(twin));
-      await removeSource(id);
+      await removeSource(id, by);
     } finally {
       env().APP_SERVER = server;
     }
@@ -156,11 +157,11 @@ describe("the connection", () => {
   it("says so when the key in .env is another one or missing", async () => {
     const key = env().DATA_SOURCE_KEY;
     try {
-      await changeSource(twin, { ...login });
+      await changeSource(twin, { ...login }, by);
       env().DATA_SOURCE_KEY = "cd".repeat(32);
       await expect(rowsOf(twin)).rejects.toThrow("another key");
       env().DATA_SOURCE_KEY = undefined;
-      await expect(addSource({ ...login, name: "New" })).rejects.toThrow("env:create");
+      await expect(addSource({ ...login, name: "New" }, by)).rejects.toThrow("env:create");
     } finally {
       env().DATA_SOURCE_KEY = key;
     }

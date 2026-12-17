@@ -21,7 +21,7 @@ The first administrator becomes the owner of the reports made before there were 
 
 `db:setup` is safe to repeat. It replaces the sample data and leaves reports alone.
 
-Updating from an earlier version? Run `npm run env:create` and then `npm run db:setup`.
+Updating from an earlier version? Run `npm run env:create` and then `npm run db:setup`. If you forget the second one, the app says so.
 
 ### Try it in Docker
 
@@ -84,6 +84,15 @@ On the Databases page, choose "Row rules" to let a person see only some rows, su
 - If a link, table or field that a rule needs disappears, the person gets a message, never more data.
 - Rules aren't for administrators, who can remove them. Filters and formulas saved in a report can still be read by the people it is shared with.
 
+### See who did what
+
+Administrators have an Activity page. It lists who signed in, wrong passwords, and who changed accounts, databases, table links, field names, row rules and sharing. Search it for a person or a word.
+
+- A change and its entry are saved together, so there is never one without the other. Entries keep names as they were at the time.
+- It doesn't record who opens, edits, queries or downloads a report. A deleted report is only named if it was shared, because private reports are hidden from administrators.
+- It names people and, for row rules, up to ten of the values someone may see. Passwords and links are never in it. A try to sign in with an address that has no account isn't recorded.
+- Nobody can change or delete entries in the app, and nothing removes old ones. Someone who can write to the database can still do both.
+
 ### Let others in
 
 1. Put a reverse proxy with HTTPS on the same computer, sending requests to `127.0.0.1:3300` and keeping the `Host` header.
@@ -101,7 +110,7 @@ npm run restore -- backups/<file>.dump      # puts them back
 - Make a backup before each update of the app, and keep copies on another disk. Nothing makes or deletes backups for you.
 - The file holds email addresses, password hashes, encrypted database passwords and filter values. It isn't encrypted, so keep it as safe as the database. Only restore files you made yourself: restoring runs what is in them.
 - It doesn't hold `.env` or the data you report on. Keep a copy of `DATA_SOURCE_KEY` too, but somewhere else: together they give access to your databases. Back up your own database separately.
-- A restore replaces everything, so later changes to passwords, roles, row rules and turned-off accounts are gone too. Everyone has to sign in again, and unused invitations need a new link.
+- A restore replaces everything, so later changes to passwords, roles, row rules and turned-off accounts are gone too. So are later entries in the activity log, which gets one about the restore. Everyone has to sign in again, and unused invitations need a new link.
 - The data a restore replaces is first saved as `backups/before-restore-<time>.dump`. Restore that file to undo it. If a restore fails, nothing changes.
 - For a new computer: follow Start up to `docker compose up`, then run `restore` in place of `db:setup`. To get the sample data as well, run `db:setup` after it.
 
@@ -123,7 +132,7 @@ An unexpected error shows the person a code. Search for that code in `logs/error
 |---|---|
 | **Viewer** | Opens reports shared with them, and can filter, drill down, explain changes and download what they show |
 | **Builder** | Makes and shares reports. Can query everything in every database that was added, within their row rules. |
-| **Administrator** | A builder who also manages people and databases. Doesn't see private reports. Can take over the reports of an account that is turned off or is a viewer. |
+| **Administrator** | A builder who also manages people and databases, and sees the activity log. Doesn't see private reports. Can take over the reports of an account that is turned off or is a viewer. |
 
 New reports are private. The owner can share one with people or with everyone, to view or to edit. Only the owner can share or delete it.
 
@@ -156,6 +165,7 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
+| `src/modules/audit` | The activity log: who did what |
 | `src/modules/sources` | The databases people report on, their passwords, the links between their tables, the names of their fields, and who sees which rows |
 | `src/http` | Sessions, the error log, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
@@ -188,6 +198,6 @@ Accounts and reports made by tests go to their own databases, `auralith_reports_
 
 ## Not built yet
 
-Single sign-on, two-step sign-in, an audit log, sending email, other databases.
+Single sign-on, two-step sign-in, sending email, other databases.
 
 License: AGPL-3.0.

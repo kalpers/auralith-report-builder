@@ -4,9 +4,11 @@ import { env } from "@/config/env";
 import { appDb } from "@/db";
 import { accountLinks, reports, sessions, users } from "@/db/schema";
 import { HttpError } from "@/http/errors";
+import { COMMAND_LINE, record, type Actor } from "@/modules/audit/log";
+import { who } from "@/modules/audit/words";
 import { ReportError } from "@/modules/query/formula";
 
-import type { Role } from "./roles";
+import { ROLE_NAMES, type Role } from "./roles";
 import { hashSecret, newSecret } from "./secrets";
 
 type Database = Pick<ReturnType<typeof appDb>, "select" | "insert" | "update" | "delete" | "execute">;
@@ -40,33 +42,41 @@ export async function listPeople() {
 }
 export type ListedPerson = Awaited<ReturnType<typeof listPeople>>[number];
 
-export async function invite(input: { email: string; name: string; role: Role }): Promise<string> {
+export async function invite(input: { email: string; name: string; role: Role }, by: Actor): Promise<string> {
   return appDb().transaction(async (tx) => {
     const [user] = await tx.insert(users).values(input).onConflictDoNothing().returning({ id: users.id });
     if (!user) throw new ReportError("Someone already has an account with this email address.");
+    await record(tx, by, "people", `Invited ${who(input)} as ${ROLE_NAMES[input.role]}.`);
     return makeLink(tx, user.id);
   });
 }
 
-export async function newLink(userId: string): Promise<string> {
+export async function newLink(userId: string, by: Actor): Promise<string> {
   return appDb().transaction(async (tx) => {
-    const [user] = await tx.select({ id: users.id }).from(users).where(and(eq(users.id, userId), isNull(users.disabledAt)));
+    const [user] = await tx.select({ name: users.name, email: users.email }).from(users).where(and(eq(users.id, userId), isNull(users.disabledAt)));
     if (!user) throw new HttpError(404, "There is no such active account.");
+    await record(tx, by, "people", `Made a new password link for ${who(user)}.`);
     return makeLink(tx, userId);
   });
 }
 
-export async function changePerson(userId: string, change: { role?: Role; disabled?: boolean }) {
+export async function changePerson(userId: string, change: { role?: Role; disabled?: boolean }, by: Actor) {
   await appDb().transaction(async (tx) => {
     await lockPeople(tx);
-    const [changed] = await tx
+    const [before] = await tx.select().from(users).where(eq(users.id, userId));
+    if (!before) throw new HttpError(404, "There is no such account.");
+    await tx
       .update(users)
       .set({ ...(change.role && { role: change.role }), ...(change.disabled !== undefined && { disabledAt: change.disabled ? new Date() : null }) })
-      .where(eq(users.id, userId))
-      .returning({ id: users.id });
-    if (!changed) throw new HttpError(404, "There is no such account.");
+      .where(eq(users.id, userId));
     const [admins] = await tx.select({ total: count() }).from(users).where(activeAdmin);
     if (!admins!.total) throw new ReportError("There has to be at least one active administrator.");
+    if (change.role && change.role !== before.role) {
+      await record(tx, by, "people", `Changed the role of ${who(before)} from ${ROLE_NAMES[before.role]} to ${ROLE_NAMES[change.role]}.`);
+    }
+    if (change.disabled !== undefined && change.disabled !== (before.disabledAt !== null)) {
+      await record(tx, by, "people", `Turned ${change.disabled ? "off" : "on"} the account of ${who(before)}.`);
+    }
     if (change.disabled) {
       await tx.delete(sessions).where(eq(sessions.userId, userId));
       await tx.delete(accountLinks).where(eq(accountLinks.userId, userId));
@@ -75,12 +85,13 @@ export async function changePerson(userId: string, change: { role?: Role; disabl
 }
 
 /** Moves the reports of someone who can no longer look after them to an administrator. */
-export async function takeOverReports(userId: string, adminId: string) {
+export async function takeOverReports(userId: string, admin: Actor & { id: string }) {
   await appDb().transaction(async (tx) => {
     const [owner] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!owner) throw new HttpError(404, "There is no such account.");
     if (!owner.disabledAt && owner.role !== "viewer") throw new ReportError("Only the reports of turned-off accounts and viewers can be taken over.");
-    await tx.update(reports).set({ ownerId: adminId }).where(eq(reports.ownerId, userId));
+    const taken = await tx.update(reports).set({ ownerId: admin.id }).where(eq(reports.ownerId, userId)).returning({ id: reports.id });
+    if (taken.length) await record(tx, admin, "reports", `Became the owner of all reports of ${who(owner)} (${taken.length}).`);
   });
 }
 
@@ -92,11 +103,16 @@ export async function administratorLink(input: { email: string; name?: string })
   return appDb().transaction(async (tx) => {
     await lockPeople(tx);
     const [existing] = await tx.select().from(users).where(eq(users.email, input.email));
-    if (existing) return existing.role === "admin" && !existing.disabledAt ? makeLink(tx, existing.id) : undefined;
+    if (existing) {
+      if (existing.role !== "admin" || existing.disabledAt) return undefined;
+      await record(tx, COMMAND_LINE, "people", `Made a new password link for ${who(existing)}.`);
+      return makeLink(tx, existing.id);
+    }
     const [admins] = await tx.select({ total: count() }).from(users).where(activeAdmin);
     if (admins!.total || !input.name) return undefined;
     const [user] = await tx.insert(users).values({ email: input.email, name: input.name, role: "admin" }).returning({ id: users.id });
     await tx.update(reports).set({ ownerId: user!.id }).where(isNull(reports.ownerId));
+    await record(tx, COMMAND_LINE, "people", `Made the first administrator, ${who({ name: input.name, email: input.email })}.`);
     return makeLink(tx, user!.id);
   });
 }

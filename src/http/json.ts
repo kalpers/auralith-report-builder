@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
+import { requireStorage } from "@/db/storage-version";
 import type { Person } from "@/modules/accounts/sign-in";
 import { ReportError } from "@/modules/query/formula";
 
@@ -13,6 +14,7 @@ const MAX_BODY = 2_000_000;
 /** Runs a route. Problems the person can fix come back with a message; others are logged, and come back with a code to find them by. */
 async function respond(request: Request, handle: () => Promise<unknown>) {
   try {
+    await requireStorage();
     return NextResponse.json((await handle()) ?? {});
   } catch (error) {
     if (error instanceof HttpError) return NextResponse.json({ error: error.message }, { status: error.status });

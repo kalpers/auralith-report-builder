@@ -8,4 +8,4 @@ import { emailSchema, personNameSchema } from "@/modules/accounts/rules";
 
 const schema = z.object({ email: emailSchema, name: personNameSchema, role: z.enum(ROLES) });
 
-export const POST = (request: Request) => signedInWithBody(request, schema, async (body) => ({ link: await invite(body) }), requireAdmin);
+export const POST = (request: Request) => signedInWithBody(request, schema, async (body, admin) => ({ link: await invite(body, admin) }), requireAdmin);

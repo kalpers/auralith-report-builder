@@ -2,13 +2,15 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { appDb } from "@/db";
 import { fieldNames } from "@/db/schema";
+import { record, type Actor } from "@/modules/audit/log";
+import { listed } from "@/modules/audit/words";
 import { introspect } from "@/modules/model/introspect";
 import { mergeNames, nameProblem, withNames, type FieldName } from "@/modules/model/names";
 import { findColumn, findTable, humanize, type Model, type ModelTable } from "@/modules/model/types";
 import { ReportError } from "@/modules/query/formula";
 
 import type { FieldNamesInput } from "./rules";
-import { openSource } from "./sources";
+import { openSource, sourceName } from "./sources";
 
 const ofSource = (sourceId: string | null) => (sourceId === null ? isNull(fieldNames.dataSourceId) : eq(fieldNames.dataSourceId, sourceId));
 
@@ -24,8 +26,11 @@ function tidy(model: Model, item: FieldName): FieldName {
   return found && humanize(found.name) === item.label ? { ...item, label: "" } : item;
 }
 
+const asWords = ({ table, column, label, hidden }: FieldName) =>
+  `${column === null ? table : `${table}.${column}`} (${label ? `"${label}"` : "the database's own name"}${hidden ? ", hidden" : ""})`;
+
 /** Saves changed names and leaves the others alone. Returns the tables as people see them now. */
-export async function saveNames({ dataSourceId, fields }: FieldNamesInput): Promise<{ tables: ModelTable[] }> {
+export async function saveNames({ dataSourceId, fields }: FieldNamesInput, by: Actor): Promise<{ tables: ModelTable[] }> {
   const [{ model }, saved] = await Promise.all([introspect(await openSource(dataSourceId)), listNames(dataSourceId)]);
   const changes = mergeNames(fields).map((item) => tidy(model, item));
   const named = withNames(model, mergeNames(saved, changes));
@@ -40,6 +45,7 @@ export async function saveNames({ dataSourceId, fields }: FieldNamesInput): Prom
         set: { label: sql`excluded.label`, description: sql`excluded.description`, hidden: sql`excluded.hidden` },
       });
     await tx.delete(fieldNames).where(and(ofSource(dataSourceId), eq(fieldNames.label, ""), eq(fieldNames.description, ""), eq(fieldNames.hidden, false)));
+    await record(tx, by, "databases", `Changed field names in "${await sourceName(dataSourceId, tx)}": ${listed(changes.map(asWords))}.`);
   });
   return { tables: named.tables };
 }

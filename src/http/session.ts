@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 
 import { env } from "@/config/env";
+import { requireStorage } from "@/db/storage-version";
 import { canBuild, isAdmin } from "@/modules/accounts/roles";
 import { personForSession, SESSION_DAYS, type Person } from "@/modules/accounts/sign-in";
 
@@ -25,6 +26,7 @@ export const clearSession = async () => {
 /** Read once for each request, however many parts of a page ask. */
 export const currentPerson = cache(async (): Promise<Person | undefined> => {
   const secret = await sessionSecret();
+  await requireStorage();
   return secret ? personForSession(secret) : undefined;
 });
 

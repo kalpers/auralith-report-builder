@@ -5,6 +5,8 @@ import { asc, eq, isNull } from "drizzle-orm";
 import { appDb } from "@/db";
 import { tableLinks } from "@/db/schema";
 import { HttpError } from "@/http/errors";
+import { record, type Actor } from "@/modules/audit/log";
+import { listed } from "@/modules/audit/words";
 import { introspect } from "@/modules/model/introspect";
 import { asRelationship, linkProblem, withLinks, type TableLink } from "@/modules/model/links";
 import { reachableFrom } from "@/modules/model/types";
@@ -12,7 +14,7 @@ import { matchesSql, repeatedSql } from "@/modules/query/compile";
 import { ReportError } from "@/modules/query/formula";
 
 import type { TableLinkInput } from "./rules";
-import { openSource } from "./sources";
+import { openSource, sourceName } from "./sources";
 
 /** The links added to a database, oldest first. Empty: the one in .env. */
 export async function listLinks(sourceId: string | null): Promise<TableLink[]> {
@@ -24,11 +26,14 @@ export async function listLinks(sourceId: string | null): Promise<TableLink[]> {
     .orderBy(asc(createdAt), asc(id));
 }
 
+const asWords = ({ from, to, columns }: Omit<TableLink, "id">, database: string) =>
+  `from ${from} to ${to} in "${database}", where ${listed(columns.map((pair) => pair.join(" = ")))}`;
+
 const codeOf = (error: unknown) => (error as { code?: string }).code;
 const tooSlow = (error: unknown) => codeOf(error) === "57014";
 
 /** Checks a link against the data, then saves it. Returns how many rows find their match, unless counting takes too long. */
-export async function addLink({ dataSourceId, from, to, columns }: TableLinkInput): Promise<{ total?: number; matched?: number }> {
+export async function addLink({ dataSourceId, from, to, columns }: TableLinkInput, by: Actor): Promise<{ total?: number; matched?: number }> {
   const sql = await openSource(dataSourceId);
   const [catalog, links] = await Promise.all([introspect(sql), listLinks(dataSourceId)]);
   const link: TableLink = { id: randomUUID(), from, to, columns };
@@ -53,7 +58,10 @@ export async function addLink({ dataSourceId, from, to, columns }: TableLinkInpu
     if (tooSlow(error)) return [];
     throw explained(error);
   });
-  await appDb().insert(tableLinks).values({ id: link.id, dataSourceId, fromTable: from, toTable: to, columns });
+  await appDb().transaction(async (tx) => {
+    await tx.insert(tableLinks).values({ id: link.id, dataSourceId, fromTable: from, toTable: to, columns });
+    await record(tx, by, "databases", `Added a table link ${asWords(link, await sourceName(dataSourceId, tx))}.`);
+  });
   return { ...counts };
 }
 
@@ -63,7 +71,11 @@ function explained(error: unknown): unknown {
   return error;
 }
 
-export async function removeLink(id: string) {
-  const [removed] = await appDb().delete(tableLinks).where(eq(tableLinks.id, id)).returning({ id: tableLinks.id });
-  if (!removed) throw new HttpError(404, "This link was already removed. Reload the page.");
+export async function removeLink(id: string, by: Actor) {
+  await appDb().transaction(async (tx) => {
+    const [removed] = await tx.delete(tableLinks).where(eq(tableLinks.id, id)).returning();
+    if (!removed) throw new HttpError(404, "This link was already removed. Reload the page.");
+    const { fromTable: from, toTable: to, columns } = removed;
+    await record(tx, by, "databases", `Removed the table link ${asWords({ from, to, columns }, await sourceName(removed.dataSourceId, tx))}.`);
+  });
 }

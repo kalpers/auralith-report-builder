@@ -7,6 +7,8 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
 
+import { COMMAND_LINE, record } from "@/modules/audit/log";
+
 const MIGRATIONS = { migrationsFolder: "drizzle" };
 
 /** Left out, so a restore can't bring back a session that was ended or a password link that was used. */
@@ -152,6 +154,7 @@ export async function restore(appUrl: string, file: string, folder: string) {
       });
       counts = await on(appUrl, incoming, async (sql) => {
         await bringUpToDate(sql);
+        await record(drizzle(sql), COMMAND_LINE, "backups", `Restored all accounts and reports from ${path.basename(file)}. The entries before this one come from that backup.`);
         return count(sql);
       });
       replaced = await swap(server, current, incoming, aside);

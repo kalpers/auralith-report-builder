@@ -17,10 +17,11 @@ import { addSource, removeSource } from "@/modules/sources/sources";
 
 /** Someone without row rules. */
 const anyone = { id: randomUUID() };
+const by = { name: "Ada", email: "ada@example.test" };
 
 type Change = FieldNamesInput["fields"][number];
 const change = (table: string, column: string | null, rest: Partial<Change>): Change => ({ table: `sales.${table}`, column, label: "", description: "", hidden: false, ...rest });
-const save = (...fields: Change[]) => saveNames({ dataSourceId: null, fields });
+const save = (...fields: Change[]) => saveNames({ dataSourceId: null, fields }, by);
 
 const region = { table: "sales.regions", column: "region" };
 const channel = { table: "sales.channels", column: "channel" };
@@ -117,11 +118,11 @@ describe("names", () => {
     const { id } = await addSource({
       name: "The same again", host: reader.hostname, port: Number(reader.port), database: reader.pathname.slice(1), tls: "off",
       username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),
-    });
-    await saveNames({ dataSourceId: id, fields: [change("orders", null, { label: "Elsewhere" })] });
+    }, by);
+    await saveNames({ dataSourceId: id, fields: [change("orders", null, { label: "Elsewhere" })] }, by);
     expect(findTable(await getModel(id), "sales.orders")!.label).toBe("Elsewhere");
     expect(findTable(await getModel(null), "sales.orders")!.label).toBe("Orders");
-    await removeSource(id);
+    await removeSource(id, by);
     expect(await appDb().select().from(fieldNames)).toEqual([]);
   });
 

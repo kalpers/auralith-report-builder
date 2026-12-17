@@ -2,7 +2,10 @@ import { and, count, eq, gt, isNull, lt, ne, sql } from "drizzle-orm";
 
 import { appDb } from "@/db";
 import { accountLinks, sessions, signInFailures, users } from "@/db/schema";
+import { logError } from "@/http/error-log";
 import { HttpError } from "@/http/errors";
+import { record, UNKNOWN } from "@/modules/audit/log";
+import { who } from "@/modules/audit/words";
 import { ReportError } from "@/modules/query/formula";
 
 import { hashPassword, verifyPassword } from "./password-hash";
@@ -42,7 +45,12 @@ async function checkPassword(email: string, password: string) {
   if (!attempt) throw new HttpError(429, "Too many wrong tries. Wait 15 minutes and try again.");
   const [user] = await db.select().from(users).where(and(eq(users.email, email), isNull(users.disabledAt)));
   // Without an account it does the same work, so the time taken doesn't tell who has one.
-  if (!(await verifyPassword(password, user?.passwordHash ?? null)) || !user) return undefined;
+  if (!(await verifyPassword(password, user?.passwordHash ?? null)) || !user) {
+    // Not waited for, so the time taken doesn't tell who has an account. An address without one isn't
+    // recorded: people type passwords there by mistake, and strangers could fill the log.
+    if (user) void record(db, UNKNOWN, "sign-in", `Typed a wrong password for ${who(user)}.`).catch((error: unknown) => logError(error, "activity log"));
+    return undefined;
+  }
   await db.delete(signInFailures).where(eq(signInFailures.id, attempt.id));
   return user;
 }
@@ -50,6 +58,7 @@ async function checkPassword(email: string, password: string) {
 export async function signIn(email: string, password: string): Promise<string> {
   const user = await checkPassword(email, password);
   if (!user) throw new HttpError(401, "The email address or password is wrong.");
+  await record(appDb(), user, "sign-in", "Signed in.");
   return startSession(user.id);
 }
 
@@ -89,6 +98,7 @@ export async function redeemLink(secret: string, password: string): Promise<stri
     await tx.update(users).set({ passwordHash }).where(eq(users.id, owner.id));
     await tx.delete(sessions).where(eq(sessions.userId, owner.id));
     await tx.delete(signInFailures).where(eq(signInFailures.email, owner.email));
+    await record(tx, owner, "sign-in", "Chose a password with their link, and signed in.");
   });
   return startSession(owner.id);
 }
@@ -102,5 +112,6 @@ export async function changePassword(current: Person, session: string, oldPasswo
     await tx.update(users).set({ passwordHash }).where(eq(users.id, current.id));
     await tx.delete(accountLinks).where(eq(accountLinks.userId, current.id));
     await tx.delete(sessions).where(and(eq(sessions.userId, current.id), ne(sessions.tokenHash, hashSecret(session))));
+    await record(tx, current, "sign-in", "Changed their password.");
   });
 }
