@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, Pencil, Plus, Tag, Trash2 } from "lucide-react";
+import { Link2, ListFilter, Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -21,6 +21,7 @@ const PageButtons = ({ id, name }: { id: string; name: string }) => (
   <>
     <Link href={`/databases/${id}/links`} className="button" aria-label={`Table links in ${name}`}><Link2 size={15} aria-hidden /> Table links</Link>
     <Link href={`/databases/${id}/fields`} className="button" aria-label={`Field names in ${name}`}><Tag size={15} aria-hidden /> Field names</Link>
+    <Link href={`/databases/${id}/row-rules`} className="button" aria-label={`Row rules in ${name}`}><ListFilter size={15} aria-hidden /> Row rules</Link>
   </>
 );
 
@@ -84,7 +85,7 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
     router.refresh();
   };
   const remove = (database: ListedSource) => {
-    if (!confirm(`Remove "${database.name}" from this app? The database itself stays as it is.`)) return;
+    if (!confirm(`Remove "${database.name}" from this app, with its table links, field names and row rules? The database itself stays as it is.`)) return;
     void run(async () => {
       await post(`/api/data-sources/${database.id}`, undefined, "DELETE");
       done(`Removed "${database.name}".`);
@@ -132,7 +133,7 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
         )}
       </ul>
       <p className="text-sm text-muted">
-        Every builder can report on all of these. Use a database user that can only read, and only what builders may see.
+        Every builder can report on all of these, within their row rules. Use a database user that can only read, and only what builders may see.
         A report always keeps the database it was made with.
       </p>
     </div>

@@ -58,3 +58,15 @@ export const fieldNamesSchema = z.object({
     .max(2000, "Save at most 2,000 changes at once."),
 });
 export type FieldNamesInput = z.infer<typeof fieldNamesSchema>;
+
+const ruleChange = {
+  values: z.array(z.string().max(2000).nullable()).min(1, "Choose at least one value this person may see.").max(1000, "A rule can list up to 1,000 values."),
+  openTables: z.array(z.string().min(1).max(200)).max(5000),
+};
+/** Who a rule is for and which field it uses stay the same. */
+export const rowRuleChangeSchema = z.object(ruleChange);
+export type RowRuleChange = z.infer<typeof rowRuleChangeSchema>;
+
+const field = z.string("Choose a field.").min(1, "Choose a field.").max(200);
+export const rowRuleSchema = z.object({ dataSourceId: dataSourceIdSchema, userId: z.uuid("Choose a person."), table: field, column: field, ...ruleChange });
+export type RowRuleInput = z.infer<typeof rowRuleSchema>;

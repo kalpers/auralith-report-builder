@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -11,6 +13,9 @@ import { dataSourceSchema, type DataSourceInput } from "@/modules/sources/rules"
 import { addSource, changeSource, listSources, openSource, removeSource, sourceChoices } from "@/modules/sources/sources";
 
 import { testDatabaseUrl } from "../database";
+
+/** Someone without row rules. */
+const anyone = { id: randomUUID() };
 
 /** A database with the same table names as the sample, and other numbers. Any mix-up shows at once. */
 const TWIN = "auralith_twin_test";
@@ -27,7 +32,7 @@ const spec: QuerySpec = {
   filters: [], measures: [], sort: "category", limit: 100,
 };
 const BY_HAND = `select r.region, sum(s.amount)::float8 as amount from sales.marketing_spend s join sales.regions r on r.id = s.region_id group by 1 order by 1`;
-const rowsOf = async (id: string | null) => (await runQuery(id, spec)).rows.map(([region, amount]) => [region, Number(amount)]);
+const rowsOf = async (id: string | null) => (await runQuery(anyone, id, spec)).rows.map(([region, amount]) => [region, Number(amount)]);
 const byHand = async (sql: postgres.Sql) => (await sql.unsafe<{ region: string; amount: number }[]>(BY_HAND)).map((row) => [row.region, row.amount]);
 
 async function onServer(database: string, work: (sql: postgres.Sql) => Promise<unknown>) {

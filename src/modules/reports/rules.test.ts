@@ -99,17 +99,17 @@ describe("queries", () => {
     const query = compile(model, spec({
       dimensions: [region], values: [revenue],
       filters: [{ field: region, test: { op: "in", values: [evil] } }, { field: region, test: { op: "contains", text: "50%_" } }],
-    }));
+    }), []);
     expect(query.text).not.toContain("drop table");
     expect(query.params).toEqual([evil, "%50\\%\\_%"]);
   });
 
   it("refuses fields that aren't in the model", () => {
-    expect(() => compile(model, spec({ dimensions: [{ table: "pg_catalog.pg_authid", column: "rolpassword" }] }))).toThrow(/no longer/);
+    expect(() => compile(model, spec({ dimensions: [{ table: "pg_catalog.pg_authid", column: "rolpassword" }] }), [])).toThrow(/no longer/);
   });
 
   it("refuses to split a value by a field that would repeat rows", () => {
-    expect(() => compile(model, spec({ dimensions: [category], values: [{ type: "measure", id: "spend" }] }))).toThrow(
+    expect(() => compile(model, spec({ dimensions: [category], values: [{ type: "measure", id: "spend" }] }), [])).toThrow(
       /Marketing spend can't be split by Products: Category/,
     );
   });
@@ -118,9 +118,21 @@ describe("queries", () => {
     const query = compile(model, spec({
       dimensions: [region], values: [{ type: "measure", id: "return" }],
       filters: [{ field: category, test: { op: "in", values: ["Desks"] } }],
-    }));
+    }), []);
     expect(query.text.match(/union all/g)).toHaveLength(1);
     expect(query.skippedFilters).toEqual(["Products: Category"]);
+  });
+
+  it("never skips a row rule, and keeps its values out of the SQL", () => {
+    const rule = { id: "rule", table: region.table, column: region.column, values: ["x' or true --"], openTables: [] };
+    const query = compile(model, spec({ dimensions: [region], values: [revenue] }), [rule]);
+    expect(query.text).not.toContain("or true");
+    expect(query.params).toEqual(rule.values);
+    const products = spec({ dimensions: [category] });
+    expect(() => compile(model, products, [rule])).toThrow(/Products can't be limited to that part/);
+    expect(compile(model, products, [{ ...rule, openTables: [category.table] }]).params).toEqual([]);
+    // Open only means "when no link leads there": a table the rule can limit always is.
+    expect(compile(model, spec({ dimensions: [region] }), [{ ...rule, openTables: [region.table] }]).params).toEqual(rule.values);
   });
 });
 

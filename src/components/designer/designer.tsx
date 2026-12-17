@@ -68,15 +68,21 @@ const useNarrow = () =>
 
 const ignore = () => {};
 
+const PART_OF_DATA = "Your account only sees part of this data, so totals can differ from what others see.";
+/** On paper, where the line above the page is left out. */
+const LimitedNote = () => <p className="pointer-events-none absolute right-2 bottom-1 hidden text-xs text-muted print:block">{PART_OF_DATA}</p>;
+
 const without = <Item,>(record: Record<string, Item>, id: string) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
 
 type Props = {
   id: string; initial: Doc; revision: number; initialModel: Model; access: Access;
   /** Where the report gets its data. Only for builders. */
   database?: { id: string | null; name: string };
+  /** Whether row rules hide part of the data from this person. */
+  limited: boolean;
 };
 
-export function Designer({ id, initial, revision, initialModel, access, database }: Props) {
+export function Designer({ id, initial, revision, initialModel, access, database, limited }: Props) {
   const { doc, status, reason, canUndo, canRedo, undo, redo, change } = useReport(id, initial, revision);
   const { definition } = doc;
   const { measures } = definition;
@@ -298,6 +304,7 @@ export function Designer({ id, initial, revision, initialModel, access, database
           )}
         </header>
 
+        {limited && <p className="no-print bg-accent-soft px-4 py-1.5 text-sm">{PART_OF_DATA}</p>}
         {reason && <p role="alert" className="bg-warning-soft px-4 py-2 text-sm text-warning">{reason}</p>}
         {(status === "conflict" || problem) && (
           <p role="alert" className="no-print flex items-center justify-between gap-4 bg-warning-soft px-4 py-2 text-sm text-warning">
@@ -323,11 +330,12 @@ export function Designer({ id, initial, revision, initialModel, access, database
                         onDrill={ignore} onExplain={ignore} onShowSql={ignore} onDuplicate={ignore} onDelete={ignore}
                       />
                     ))}
+                    {limited && <LimitedNote />}
                   </PrintSheet>
                 ))}
               </PrintPages>
             ) : (
-            <Canvas sheet={sheet} editing={editing} stacked={narrow} empty={!page.visuals.length} onBackground={() => setChosenId(undefined)}>
+            <Canvas sheet={sheet} editing={editing} stacked={narrow} empty={!page.visuals.length} onBackground={() => setChosenId(undefined)} note={limited && <LimitedNote />}>
               {(scale, setGuides) =>
                 (narrow ? [...page.visuals].sort((a, b) => a.y - b.y || a.x - b.x) : page.visuals).map((visual, order) => (
                   <VisualFrame
@@ -471,11 +479,12 @@ type CanvasProps = {
   stacked: boolean;
   empty: boolean;
   onBackground: () => void;
+  note: React.ReactNode;
   children: (scale: number, setGuides: (guides: Guide[]) => void) => React.ReactNode;
 };
 
 /** The page. It is laid out at one size and scaled to the room there is. */
-function Canvas({ sheet, editing, stacked, empty, onBackground, children }: CanvasProps) {
+function Canvas({ sheet, editing, stacked, empty, onBackground, note, children }: CanvasProps) {
   const [scale, setScale] = useState(0);
   const [guides, setGuides] = useState<Guide[]>([]);
   const room = useRef<HTMLDivElement>(null);
@@ -507,6 +516,7 @@ function Canvas({ sheet, editing, stacked, empty, onBackground, children }: Canv
             className={`relative origin-top-left overflow-hidden rounded-lg bg-canvas shadow-sm print-sheet print:shadow-none ${isOver ? "outline-2 outline-accent outline-dashed" : "outline-1 outline-line"} print:outline-none`}
           >
             {children(scale || 1, setGuides)}
+            {note}
             {guides.map((guide) => (
               <span key={guide.axis} aria-hidden className="pointer-events-none absolute z-50 bg-accent" style={guide.axis === "x" ? { left: guide.at, top: 0, bottom: 0, width: 1 } : { top: guide.at, left: 0, right: 0, height: 1 }} />
             ))}

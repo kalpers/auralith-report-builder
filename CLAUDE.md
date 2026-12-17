@@ -20,6 +20,7 @@ Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first:
 - Every API route goes through `signedIn` or `signedInWithBody`. Only signing in and opening an invitation are open. A new route needs a permission test in `tests/integration/access.test.ts`.
 - Decide access with `src/modules/accounts/roles.ts`, never by comparing role names elsewhere.
 - Viewers may only query through `limitToReport`. Anything new that reads report data must use it too.
+- Report data is only read for a person, through `runQuery`, which adds their row rules. A rule is never skipped like a filter: what it can't limit is refused.
 - Keep the app bound to 127.0.0.1, behind an HTTPS proxy when shared, and keep the checks in `src/proxy.ts`.
 
 ## Conventions
