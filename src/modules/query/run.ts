@@ -2,9 +2,11 @@ import type { Sql } from "postgres";
 
 import { introspect } from "@/modules/model/introspect";
 import { withLinks, type Catalog } from "@/modules/model/links";
+import { withNames } from "@/modules/model/names";
 import type { Model } from "@/modules/model/types";
 import type { QuerySpec } from "@/modules/reports/definition";
 import { listLinks } from "@/modules/sources/links";
+import { listNames } from "@/modules/sources/names";
 import { openSource } from "@/modules/sources/sources";
 
 import { compile } from "./compile";
@@ -40,10 +42,10 @@ function catalogOf(sourceId: string | null, sql: Sql, fresh: boolean): Promise<C
   return entry.catalog;
 }
 
-/** The links are read each time, so a change counts at once, also when another copy of the app made it. */
+/** The links and names are read each time, so a change counts at once, also when another copy of the app made it. */
 async function modelOf(sourceId: string | null, sql: Sql, fresh = false): Promise<Model> {
-  const [catalog, links] = await Promise.all([catalogOf(sourceId, sql, fresh), listLinks(sourceId)]);
-  return withLinks(catalog, links);
+  const [catalog, links, names] = await Promise.all([catalogOf(sourceId, sql, fresh), listLinks(sourceId), listNames(sourceId)]);
+  return withNames(withLinks(catalog, links), names);
 }
 
 /** The model of a database. Its tables are read again at most once a minute, unless `fresh` is set. */

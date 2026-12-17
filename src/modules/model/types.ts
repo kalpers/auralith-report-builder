@@ -1,14 +1,23 @@
 export type ColumnType = "text" | "number" | "date" | "boolean" | "other";
 
-export type ModelColumn = {
+/** What an administrator added to a table or column. */
+type Notes = {
+  description?: string;
+  /** Not offered when people choose fields. Reports that use it go on working, so it keeps nothing secret. */
+  hidden?: boolean;
+};
+
+export type ModelColumn = Notes & {
+  /** In the database. Reports, formulas and SQL use this one. */
   name: string;
+  /** For people. */
   label: string;
   type: ColumnType;
   /** An ID used to join tables. The field list hides these at first. */
   isKey: boolean;
 };
 
-export type ModelTable = { key: string; schema: string; name: string; label: string; columns: ModelColumn[] };
+export type ModelTable = Notes & { key: string; schema: string; name: string; label: string; columns: ModelColumn[] };
 
 /** Many rows of `from` match one row of `to`, so joining this way never repeats a row. */
 export type Relationship = {
@@ -31,6 +40,10 @@ export const findTable = (model: Model, key: string) => model.tables.find((table
 
 export const findColumn = (model: Model, table: string, column: string) =>
   findTable(model, table)?.columns.find((item) => item.name === column);
+
+/** The tables and columns to choose from. Anything that looks up or joins a field needs the whole model instead. */
+export const offeredTables = (model: Model): ModelTable[] =>
+  model.tables.filter((table) => !table.hidden).map((table) => ({ ...table, columns: table.columns.filter((column) => !column.hidden) }));
 
 /**
  * Every table that can be joined from `base` without repeating its rows, and the joins that get there.

@@ -63,6 +63,16 @@ Many databases don't say which tables belong together. On the Databases page, ch
 - A link counts at once for every report on that database, and filters can reach more visuals through it. It never replaces a way that foreign keys or older links already lead.
 - Rows without a match stay in the totals, under blank.
 
+### Give fields clear names
+
+On the Databases page, choose "Field names" to rename, describe or hide tables and columns. To try it, call `unit_price` in the sample "Price per item".
+
+- A name counts at once for every report on that database, and for describing a visual in words. Titles that someone typed stay as they are.
+- Only what people see changes. Reports, formulas and SQL keep the names in the database, so renaming never breaks a report. Point at a field in the designer to see its description and its name in the database.
+- Hidden fields are no longer offered. Reports and measures that already use them go on working.
+- **Hiding keeps nothing secret.** A builder can still use a hidden field in a formula. Take it away from the database role instead.
+- Two fields of one table can't have the same name, unless one is hidden. The same goes for two tables.
+
 ### Let others in
 
 1. Put a reverse proxy with HTTPS on the same computer, sending requests to `127.0.0.1:3300` and keeping the `Host` header.
@@ -131,11 +141,11 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 
 | Folder | Holds |
 |---|---|
-| `src/modules/model` | Reads tables, columns and foreign keys from the PostgreSQL catalog, and adds your own links |
+| `src/modules/model` | Reads tables, columns and foreign keys from the PostgreSQL catalog, and adds your own links and names |
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
-| `src/modules/sources` | The databases people report on, their passwords, and the links between their tables |
+| `src/modules/sources` | The databases people report on, their passwords, the links between their tables, and the names of their fields |
 | `src/http` | Sessions, the error log, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
 | `src/components/designer` | The designer |

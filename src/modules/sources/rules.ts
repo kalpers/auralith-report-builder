@@ -37,3 +37,24 @@ export const tableLinkSchema = z.object({
   columns: z.array(z.tuple([part, part])).min(1, "Choose the columns that match.").max(4, "A link can use up to 4 pairs of columns."),
 });
 export type TableLinkInput = z.infer<typeof tableLinkSchema>;
+
+const line = (what: string, max: number) =>
+  z.string().trim().max(max, `Keep ${what} under ${max} characters.`).regex(/^\P{Cc}*$/u, `Write ${what} on one line.`);
+export const LONGEST_LABEL = 80;
+export const LONGEST_DESCRIPTION = 300;
+
+/** Only the fields that changed. Without a column, it is about the table. */
+export const fieldNamesSchema = z.object({
+  dataSourceId: dataSourceIdSchema,
+  fields: z
+    .array(z.object({
+      table: z.string().min(1).max(200),
+      column: z.string().min(1).max(200).nullable(),
+      label: line("a name", LONGEST_LABEL),
+      description: line("a description", LONGEST_DESCRIPTION),
+      hidden: z.boolean(),
+    }))
+    .min(1, "Nothing has changed.")
+    .max(2000, "Save at most 2,000 changes at once."),
+});
+export type FieldNamesInput = z.infer<typeof fieldNamesSchema>;

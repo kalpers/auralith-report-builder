@@ -1,4 +1,4 @@
-import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 import type { ReportDefinition } from "@/modules/reports/definition";
 
@@ -71,6 +71,24 @@ export const tableLinks = pgTable(
     createdAt: instant("created_at").notNull().defaultNow(),
   },
   (table) => [index("table_links_data_source_id_idx").on(table.dataSourceId)],
+);
+
+/** Names, descriptions and hiding for the tables and columns of a database. */
+export const fieldNames = pgTable(
+  "field_names",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Empty: the database in .env. */
+    dataSourceId: uuid("data_source_id").references(() => dataSources.id, { onDelete: "cascade" }),
+    /** With its schema, such as sales.orders. */
+    tableKey: text("table_key").notNull(),
+    /** Empty: the table itself. */
+    columnName: text("column_name"),
+    label: text("label").notNull(),
+    description: text("description").notNull(),
+    hidden: boolean("hidden").notNull(),
+  },
+  (table) => [unique("field_names_field_unique").on(table.dataSourceId, table.tableKey, table.columnName).nullsNotDistinct()],
 );
 
 export const reports = pgTable(

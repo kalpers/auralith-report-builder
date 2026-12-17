@@ -3,11 +3,11 @@
 import { ArrowDown, ArrowUp, Check, Copy, Plus, Trash2 } from "lucide-react";
 import { useDeferredValue, useRef, useState } from "react";
 
-import type { Model } from "@/modules/model/types";
+import { offeredTables, type Model } from "@/modules/model/types";
 import type { Driver, Explanation } from "@/modules/query/explain";
 import { checkMeasure } from "@/modules/query/formula";
 import type { QueryResult } from "@/modules/query/run";
-import { dimensionLabel, newVisual, shownDimensions, valueLabel, visualQuery, type DrillPath } from "@/modules/reports/build";
+import { dimensionLabel, inSentence, newVisual, shownDimensions, valueLabel, visualQuery, type DrillPath } from "@/modules/reports/build";
 import { newId, type Filter, type Format, type Measure, type Source, type Visual } from "@/modules/reports/definition";
 
 import { useData } from "./data";
@@ -94,7 +94,7 @@ export function MeasureDialog({ model, measures, source, measure, onSave, onDele
                 {measures.filter((item) => item.id !== draft.id).map((item) => <option key={item.id} value={`[${item.name}]`}>{item.name}</option>)}
               </optgroup>
             )}
-            {model.tables.map((table) => {
+            {offeredTables(model).map((table) => {
               const prefix = `${unique(table.name) ? "" : `${written(table.schema)}.`}${written(table.name)}`;
               return (
                 <optgroup key={table.key} label={table.label}>
@@ -186,7 +186,7 @@ export function ExplainDialog({ model, measures, visual, drill, filters, selecti
     onAdd?.({
       ...newVisual("bar", { x: 0, y: 0 }), category: [driver.field], values: [value],
       filters: [...visual.filters, ...drill, ...series, { field, test: { op: "in", values: [result!.period] } }],
-      title: `${name} by ${dimensionLabel(model, driver.field).toLowerCase()}, ${formatDate(result!.period, grain)}`,
+      title: `${name} by ${inSentence(dimensionLabel(model, driver.field))}, ${formatDate(result!.period, grain)}`,
     });
 
   return (

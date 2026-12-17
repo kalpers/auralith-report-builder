@@ -9,7 +9,7 @@ test("a second database is added, and a report on it keeps to its own fields", a
   await expect(page.getByLabel("Data from")).toHaveCount(0);
   await page.getByRole("link", { name: "Databases" }).click();
   await page.getByRole("button", { name: "Add a database" }).click();
-  await page.getByLabel("Name").fill("Help desk");
+  await page.getByLabel("Name", { exact: true }).fill("Help desk");
   await page.getByLabel("Server", { exact: true }).fill(reader.hostname);
   await page.getByLabel("Port").fill(reader.port);
   await page.getByLabel("Database", { exact: true }).fill("sample_support");
@@ -38,6 +38,26 @@ test("a second database is added, and a report on it keeps to its own fields", a
   await expect(page.getByRole("status")).toContainText("4,200 of 4,200 rows in support.tickets have a match.");
   await expect(page.getByText("Each query checks that these values don't repeat in support.departments.")).toBeVisible();
 
+  // Fields get names that people understand, also on two tables at once.
+  await page.getByRole("link", { name: "All databases" }).click();
+  await page.getByRole("link", { name: "Field names in Help desk" }).click();
+  const table = page.getByRole("combobox", { name: "Table" });
+  await table.selectOption("support.departments");
+  await page.getByLabel("Name for department", { exact: true }).fill("Team in charge");
+  await table.selectOption("support.tickets");
+  await page.getByLabel("Name for priority", { exact: true }).fill("Topic");
+  await page.getByLabel("Description of hours_to_solve").fill("From the first message to the answer");
+  await page.getByLabel("Hide rating").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("form").getByRole("alert")).toContainText('priority and topic would both be called "Topic"');
+  await page.getByLabel("Name for priority", { exact: true }).fill("");
+  await expect(page.getByText("3 unsaved changes")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toContainText("Saved 3 changes.");
+  await page.reload();
+  await page.getByRole("combobox", { name: "Table" }).selectOption("support.tickets");
+  await expect(page.getByLabel("Hide rating")).toBeChecked();
+
   await page.getByRole("link", { name: "Reports" }).click();
   await page.getByLabel("Data from").selectOption("Help desk");
   await page.getByRole("button", { name: "New report" }).click();
@@ -45,11 +65,15 @@ test("a second database is added, and a report on it keeps to its own fields", a
   await expect(fields).toContainText("Help desk");
   await expect(fields).toContainText("Tickets");
   await expect(fields).not.toContainText("Marketing spend");
-  await page.getByRole("textbox", { name: "Describe a visual" }).fill("tickets by department");
+  await fields.getByText("Tickets", { exact: true }).click();
+  await expect(fields.getByRole("button", { name: "Hours to solve" })).toHaveAttribute("title", /From the first message to the answer\. In the database: hours_to_solve\./);
+  await expect(fields.getByRole("button", { name: "Rating" })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Describe a visual" }).fill("tickets by team in charge");
   await page.getByRole("button", { name: "Add to the page" }).click();
   await expect(page.locator("[data-visual]")).toHaveCount(1);
   await expect(page.locator("[data-visual]").getByRole("img").first()).toBeVisible();
   await expect(page.getByText("no link leads")).toHaveCount(0);
+  await expect(page.locator("[data-visual]")).toContainText("Number of tickets by team in charge");
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "All reports" }).click();

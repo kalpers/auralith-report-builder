@@ -40,7 +40,7 @@ export function limitToReport(saved: ReportDefinition, source: VisualSource, ask
   return { filters: [...required, ...extra], measures: definition.measures, fields: onPage };
 }
 
-/** The model with only the fields a report uses, so a viewer doesn't learn what else is in the database. */
+/** The model with only the fields a report uses, so a viewer doesn't learn what else is in the database. Descriptions are for builders. */
 export function modelForReport(model: Model, definition: ReportDefinition): Model {
   const used = new Set<string>();
   const add = (table: string, column: string) => used.add(JSON.stringify([table, column]));
@@ -52,7 +52,12 @@ export function modelForReport(model: Model, definition: ReportDefinition): Mode
     }
   }
   const tables = model.tables
-    .map((table) => ({ ...table, columns: table.columns.filter((column) => used.has(JSON.stringify([table.key, column.name]))) }))
+    .map(({ key, schema, name, label, columns }) => ({
+      key, schema, name, label,
+      columns: columns
+        .filter((column) => used.has(JSON.stringify([key, column.name])))
+        .map((column) => ({ name: column.name, label: column.label, type: column.type, isKey: column.isKey })),
+    }))
     .filter((table) => table.columns.length > 0 || used.has(JSON.stringify([table.key, "*"])));
   return { tables, relationships: [] };
 }

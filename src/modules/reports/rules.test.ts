@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { ask } from "@/modules/ask/ask";
+import { withNames, type FieldName } from "@/modules/model/names";
 import type { Model, ModelColumn } from "@/modules/model/types";
 import { compile } from "@/modules/query/compile";
 import { previousPeriod, unevenness } from "@/modules/query/explain";
 import { aggregates, checkMeasure, isAdditive, resolveFormula } from "@/modules/query/formula";
 
-import { addField, newVisual, visualFromField, visualQuery } from "./build";
+import { addField, inSentence, newVisual, visualFromField, visualQuery, visualTitle } from "./build";
 import { definitionSchema, type Measure, type QuerySpec } from "./definition";
 import { sampleMeasures, sampleReport } from "./sample";
 
@@ -174,6 +175,26 @@ describe("ask", () => {
     expect(run("revenue on mars").unknown).toEqual(["mars"]);
     expect(run("hello there")).toEqual({ unknown: ["hello", "there"] });
   });
+
+  it("goes by the names people see, and leaves out what is hidden", () => {
+    const name = (table: string, column: string | null, rest: Partial<FieldName>): FieldName => ({ table: `sales.${table}`, column, label: "", description: "", hidden: false, ...rest });
+    const named = withNames(model, [name("regions", "region", { label: "Sales area" }), name("products", "category", { hidden: true }), name("products", "unit_cost", { label: "Buying price" }), name("customers", null, { hidden: true }), name("channels", "channel", { label: "%" })]);
+    const on = (text: string) => ask(text, named, sampleMeasures);
+    expect(on("revenue by sales area")).toMatchObject({ visual: { category: [region] }, unknown: [] });
+    expect(on("average buying price").visual).toMatchObject({ values: [{ agg: "avg", column: "unit_cost" }] });
+    expect(on("average unit cost").unknown).toEqual(["unit", "cost"]);
+    expect(on("revenue by category").unknown).toEqual(["category"]);
+    expect(on("revenue by customer").unknown).toEqual(["customer"]);
+    expect(on("channels").visual).toMatchObject({ values: [{ table: "sales.channels", column: "*" }] });
+  });
+});
+
+it("keeps abbreviations in titles", () => {
+  expect(["Net sales", "VAT", "Q1 sales", "ID", "Sales in Europe", "Über alles", "iPhone"].map(inSentence))
+    .toEqual(["net sales", "VAT", "Q1 sales", "ID", "sales in Europe", "über alles", "iPhone"]);
+  const named = withNames(model, [{ table: "sales.order_items", column: "quantity", label: "VAT paid", description: "", hidden: false }]);
+  const visual = { ...newVisual("bar", { x: 0, y: 0 }), category: [region], values: [{ type: "column" as const, table: "sales.order_items", column: "quantity", agg: "sum" as const }] };
+  expect(visualTitle(named, [], visual)).toBe("Total VAT paid by region");
 });
 
 describe("explaining a change", () => {

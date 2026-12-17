@@ -1,4 +1,4 @@
-import { reachableFrom, type Model } from "@/modules/model/types";
+import { offeredTables, reachableFrom, type Model } from "@/modules/model/types";
 import { aggregates, baseTable, ReportError } from "@/modules/query/formula";
 import { valueExpression } from "@/modules/query/compile";
 import { suggestType, toDimension } from "@/modules/reports/build";
@@ -62,14 +62,16 @@ function vocabulary(model: Model, measures: Measure[]) {
   // Earlier entries win when two things have the same name.
   const entries: [string[], Meaning][] = [];
   for (const measure of measures) entries.push([words(measure.name), { kind: "measure", id: measure.id }]);
-  for (const table of model.tables) {
+  const tables = offeredTables(model);
+  for (const table of tables) {
     for (const column of table.columns) {
-      if (column.isKey) continue;
+      // A name without words, such as "%", would otherwise claim the table's own name.
+      if (column.isKey || !words(column.label).length) continue;
       const meaning: Meaning = { kind: "column", table: table.key, column: column.name };
       entries.push([words(column.label), meaning], [[...words(table.label), ...words(column.label)], meaning]);
     }
   }
-  for (const table of model.tables) entries.push([words(table.label), { kind: "table", table: table.key }]);
+  for (const table of tables) entries.push([words(table.label), { kind: "table", table: table.key }]);
   for (const [phrase, meaning] of COMMON) entries.push([words(phrase), meaning]);
   return entries.filter(([phrase]) => phrase.length > 0);
 }
@@ -85,7 +87,7 @@ function likelyDate(model: Model, measures: Measure[], values: Value[]): Dimensi
     if (!(error instanceof ReportError)) throw error;
   }
   const incoming = (table: string) => model.relationships.filter((edge) => edge.to === table).length;
-  return model.tables
+  return offeredTables(model)
     .filter((table) => reaches.every((reach) => reach.has(table.key)))
     .flatMap((table) => table.columns.filter((column) => column.type === "date").map((column) => ({ table: table.key, column: column.name, isKey: column.isKey })))
     .sort((a, b) => incoming(b.table) - incoming(a.table) || Number(a.isKey) - Number(b.isKey))

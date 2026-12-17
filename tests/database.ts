@@ -19,6 +19,6 @@ export async function resetTestDatabase(appUrl: string, name: string) {
 
   const test = postgres(testDatabaseUrl(appUrl, name), { max: 1, onnotice: () => {} });
   await migrate(drizzle(test), { migrationsFolder: "drizzle" });
-  await test`truncate users, reports, data_sources, table_links, sign_in_failures cascade`;
+  await test`truncate users, reports, data_sources, table_links, field_names, sign_in_failures cascade`;
   await test.end();
 }
