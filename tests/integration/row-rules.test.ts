@@ -20,11 +20,12 @@ const measure = (id: string): Value => ({ type: "measure", id });
 const spend: Value = { type: "column", table: "sales.marketing_spend", column: "amount", agg: "sum" };
 const rows = (table: string): Value => ({ type: "column", table, column: "*", agg: "count" });
 
+const by = { name: "Ada", email: "ada@example.test" };
 let kim: { id: string };
 let sam: { id: string };
 let support = "";
 
-const limit = (rest: Partial<RowRuleInput> = {}) => addRule({ dataSourceId: null, userId: kim.id, ...region, values: ["West"], openTables: [], ...rest });
+const limit = (rest: Partial<RowRuleInput> = {}) => addRule({ dataSourceId: null, userId: kim.id, ...region, values: ["West"], openTables: [], ...rest }, by);
 const ask = async (rest: Partial<QuerySpec>, person = kim, source: string | null = null) =>
   (await runQuery(person, source, { dimensions: [], values: [], filters: [], measures: sampleMeasures, sort: "category", limit: 5000, ...rest })).rows;
 const near = (found: unknown[][], hand: Iterable<readonly unknown[]>) => {
@@ -41,7 +42,7 @@ beforeAll(async () => {
   ({ id: support } = await addSource({
     name: "Support", host: reader.hostname, port: Number(reader.port), database: "sample_support", tls: "off",
     username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),
-  }));
+  }, by));
 });
 beforeEach(async () => {
   await appDb().delete(rowRules);
@@ -114,21 +115,21 @@ describe("tables a rule can't limit", () => {
       join sales.orders o on o.id = i.order_id join sales.customers c on c.id = o.customer_id
       join sales.regions r on r.id = c.region_id where r.region = 'West' group by 1 order by 1`.values();
     near(await ask({ dimensions: products, values: [rows("sales.order_items")] }), hand);
-    await changeRule(id, { values: ["West"], openTables: ["sales.products", "sales.orders", "sales.nothing"] });
+    await changeRule(id, { values: ["West"], openTables: ["sales.products", "sales.orders", "sales.nothing"] }, by);
     expect((await rulesFor(kim, null))[0]!.openTables).toEqual(["sales.products"]);
     expect(await ask({ dimensions: products })).toEqual([...(await dataSql()`select distinct category from sales.products order by 1`.values())]);
   });
 
   it("never open up because a link or a field is gone", async () => {
     const link = { dataSourceId: support, from: "support.tickets", to: "support.departments", columns: [["topic", "topic"]] as [string, string][] };
-    await addLink(link);
+    await addLink(link, by);
     const sql = await openSource(support);
     const [first] = await sql`select department from support.departments order by 1 limit 1`;
     await limit({ dataSourceId: support, table: "support.departments", column: "department", values: [first!.department] });
     const tickets = { values: [rows("support.tickets")] };
     const [hand] = await sql`select count(*)::int as n from support.tickets t join support.departments d on d.topic = t.topic where d.department = ${first!.department}`;
     expect(Number((await ask(tickets, kim, support))[0]![0])).toBe(hand!.n);
-    await removeLink((await listLinks(support))[0]!.id);
+    await removeLink((await listLinks(support))[0]!.id, by);
     await expect(ask(tickets, kim, support)).rejects.toThrow("Tickets can't be limited");
 
     await appDb().insert(rowRules).values({ userId: sam.id, tableKey: region.table, columnName: "gone", values: ["West"], openTables: [] });
@@ -151,11 +152,11 @@ describe("saving", () => {
 
   it("goes with its database, and can be removed once", async () => {
     const { id } = await limit();
-    await removeRule(id);
-    await expect(removeRule(id)).rejects.toThrow("already removed");
-    await expect(changeRule(id, { values: ["West"], openTables: [] })).rejects.toThrow("already removed");
+    await removeRule(id, by);
+    await expect(removeRule(id, by)).rejects.toThrow("already removed");
+    await expect(changeRule(id, { values: ["West"], openTables: [] }, by)).rejects.toThrow("already removed");
     await limit({ dataSourceId: support, table: "support.agents", column: "team", values: ["x"] });
-    await removeSource(support);
+    await removeSource(support, by);
     expect(await appDb().select().from(rowRules)).toEqual([]);
   });
 });

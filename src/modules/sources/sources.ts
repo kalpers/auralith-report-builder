@@ -7,6 +7,7 @@ import { env } from "@/config/env";
 import { appDb, closeDataPool, connectToData, dataPool, dataSql, type DataAddress } from "@/db";
 import { dataSources, reports } from "@/db/schema";
 import { HttpError } from "@/http/errors";
+import { record, type Actor } from "@/modules/audit/log";
 import { introspect } from "@/modules/model/introspect";
 import { ReportError } from "@/modules/query/formula";
 
@@ -42,6 +43,13 @@ export async function findSource(id: string): Promise<Row> {
   const [row] = await appDb().select().from(dataSources).where(eq(dataSources.id, id));
   if (!row) throw new HttpError(404, "This database was removed. Reload the page.");
   return row;
+}
+
+/** What people call a database, for the activity log. Inside a transaction, give it that. */
+export async function sourceName(id: string | null, db: Pick<ReturnType<typeof appDb>, "select"> = appDb()): Promise<string> {
+  if (id === null) return builtInName();
+  const [row] = await db.select({ name: dataSources.name }).from(dataSources).where(eq(dataSources.id, id));
+  return row?.name ?? "a removed database";
 }
 
 function passwordOf(row: Row): string {
@@ -123,16 +131,27 @@ async function check(login: Login): Promise<{ tables: number; warning?: string }
 const taken = () => new ReportError("There already is a database with this name.");
 const codeOf = (error: unknown) => (error as { cause?: { code?: string } }).cause?.code;
 
-export async function addSource({ password, ...rest }: DataSourceInput) {
+export async function addSource({ password, ...rest }: DataSourceInput, by: Actor) {
   const id = randomUUID();
   const sealed = seal(password, key(), id);
   const checked = await check({ ...rest, password });
-  const [added] = await appDb().insert(dataSources).values({ ...rest, id, password: sealed }).onConflictDoNothing().returning({ id: dataSources.id });
-  if (!added) throw taken();
+  await appDb().transaction(async (tx) => {
+    const [added] = await tx.insert(dataSources).values({ ...rest, id, password: sealed }).onConflictDoNothing().returning({ id: dataSources.id });
+    if (!added) throw taken();
+    await record(tx, by, "databases", `Added the database "${rest.name}": ${rest.database} at ${rest.host}:${rest.port}, as the user ${rest.username}.`);
+  });
   return { id, ...checked };
 }
 
-export async function changeSource(id: string, { password, ...rest }: DataSourceInput) {
+const PARTS = { name: "name", host: "server", port: "port", database: "database", username: "user", tls: "encryption" } as const;
+
+/** What changed in a connection, in words. Never the password itself. */
+function connectionChange(before: Row, after: Omit<DataSourceInput, "password">, newPassword: boolean): string {
+  const changed = (Object.keys(PARTS) as (keyof typeof PARTS)[]).filter((part) => before[part] !== after[part]);
+  return [...changed.map((part) => `${PARTS[part]} from ${before[part]} to ${after[part]}`), ...(newPassword ? ["password typed again"] : [])].join(", ");
+}
+
+export async function changeSource(id: string, { password, ...rest }: DataSourceInput, by: Actor) {
   const row = await findSource(id);
   // The saved password only ever goes to the server it was entered for, and as well protected as then.
   const sameServer = (["host", "port", "username", "tls"] as const).every((part) => row[part] === rest[part]);
@@ -141,21 +160,28 @@ export async function changeSource(id: string, { password, ...rest }: DataSource
   const reconnects = password !== "" || row.database !== rest.database;
   const checked = reconnects ? await check({ ...rest, password: password || passwordOf(row) }) : {};
   try {
-    const [saved] = await appDb()
-      .update(dataSources)
-      .set({ ...rest, ...(password && { password: seal(password, key(), id) }), updatedAt: new Date() })
-      .where(eq(dataSources.id, id))
-      .returning({ id: dataSources.id });
-    if (!saved) throw new HttpError(404, "This database was removed. Reload the page.");
+    await appDb().transaction(async (tx) => {
+      const [before] = await tx.select().from(dataSources).where(eq(dataSources.id, id)).for("update");
+      if (!before) throw new HttpError(404, "This database was removed. Reload the page.");
+      await tx
+        .update(dataSources)
+        .set({ ...rest, ...(password && { password: seal(password, key(), id) }), updatedAt: new Date() })
+        .where(eq(dataSources.id, id));
+      const change = connectionChange(before, rest, password !== "");
+      if (change) await record(tx, by, "databases", `Changed the database "${before.name}": ${change}.`);
+    });
   } catch (error) {
     throw codeOf(error) === "23505" ? taken() : error;
   }
   return checked;
 }
 
-export async function removeSource(id: string) {
+export async function removeSource(id: string, by: Actor) {
   try {
-    await appDb().delete(dataSources).where(eq(dataSources.id, id));
+    await appDb().transaction(async (tx) => {
+      const [removed] = await tx.delete(dataSources).where(eq(dataSources.id, id)).returning({ name: dataSources.name });
+      if (removed) await record(tx, by, "databases", `Removed the database "${removed.name}", with its table links, field names and row rules.`);
+    });
   } catch (error) {
     if (codeOf(error) !== "23503") throw error;
     throw new ReportError("Reports still use this database. Delete those first. Other people's private reports count too.");

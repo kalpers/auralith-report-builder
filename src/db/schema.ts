@@ -3,6 +3,7 @@ import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, u
 import type { ReportDefinition } from "@/modules/reports/definition";
 
 import { EVERYONE, ROLES } from "../modules/accounts/roles";
+import { AUDIT_KINDS } from "../modules/audit/kinds";
 import { TLS_MODES } from "../modules/sources/rules";
 
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -40,6 +41,21 @@ export const signInFailures = pgTable(
   "sign_in_failures",
   { id: uuid("id").primaryKey().defaultRandom(), email: text("email").notNull(), at: instant("at").notNull().defaultNow() },
   (table) => [index("sign_in_failures_email_at_idx").on(table.email, table.at)],
+);
+
+/** Who changed what. Entries hold names as they were, so they stay true when an account or report changes. */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: instant("at").notNull().defaultNow(),
+    kind: text("kind", { enum: AUDIT_KINDS }).notNull(),
+    actor: text("actor").notNull(),
+    /** Empty: not done from an account. */
+    actorEmail: text("actor_email"),
+    summary: text("summary").notNull(),
+  },
+  (table) => [index("audit_log_at_id_idx").on(table.at, table.id)],
 );
 
 /** Databases to report on, besides the one in .env. */

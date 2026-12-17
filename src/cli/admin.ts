@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 
 import { closeConnections } from "@/db";
+import { requireStorage } from "@/db/storage-version";
 import { administratorLink } from "@/modules/accounts/people";
 import { emailSchema, personNameSchema } from "@/modules/accounts/rules";
 
@@ -12,6 +13,7 @@ async function main() {
   const email = emailSchema.safeParse(values.email ?? "");
   const name = values.name === undefined ? undefined : personNameSchema.parse(values.name);
   if (!email.success) throw new Error(`Give a valid email address: ${USAGE}`);
+  await requireStorage();
   const link = await administratorLink({ email: email.data, name });
   if (!link) {
     throw new Error(

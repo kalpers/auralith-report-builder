@@ -1,5 +1,6 @@
 export const ROLES = ["admin", "builder", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
+export const ROLE_NAMES: Record<Role, string> = { admin: "Administrator", builder: "Builder", viewer: "Viewer" };
 
 /** What everyone with an account may do with a report. */
 export const EVERYONE = ["none", "view", "edit"] as const;

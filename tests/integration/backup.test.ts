@@ -11,7 +11,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { env } from "@/config/env";
 import { appDb, closeConnections } from "@/db";
 import { backup, restore } from "@/db/backup";
-import { accountLinks, dataSources, reports, reportShares, rowRules, sessions, signInFailures, tableLinks, users } from "@/db/schema";
+import { accountLinks, auditLog, dataSources, reports, reportShares, rowRules, sessions, signInFailures, tableLinks, users } from "@/db/schema";
 import { sampleReport } from "@/modules/reports/sample";
 
 import { testDatabaseUrl } from "../database";
@@ -45,7 +45,7 @@ const databases = () => ask(`select datname from pg_database where datname like 
 beforeAll(async () => { folder = await mkdtemp(path.join(tmpdir(), "auralith-backup-")); });
 
 beforeEach(async () => {
-  await ask("truncate users, reports, data_sources, table_links, sign_in_failures cascade");
+  await ask("truncate users, reports, data_sources, table_links, sign_in_failures, audit_log cascade");
   const [owner, viewer] = await appDb().insert(users).values([
     { email: "owner@example.test", name: "Zoë O'Brien", role: "admin", passwordHash: "hash" },
     { email: "viewer@example.test", name: "Viewer", role: "viewer" },
@@ -93,6 +93,22 @@ describe("backup and restore", { timeout: 90_000 }, () => {
     await restore(url, (await backup(url, folder)).file, folder);
     expect(await ask("select (select count(*)::int from sessions) as sessions, (select count(*)::int from account_links) as links, (select count(*)::int from sign_in_failures) as failures"))
       .toEqual([{ sessions: 0, links: 0, failures: 0 }]);
+  });
+
+  it("brings the activity log back, and records the restore in it", async () => {
+    const entry = { kind: "people" as const, actor: "Zoë O'Brien", actorEmail: "owner@example.test", summary: "Invited someone." };
+    await appDb().insert(auditLog).values(entry);
+    const { file } = await backup(url, folder);
+    await appDb().insert(auditLog).values({ ...entry, summary: "Happened after the backup." });
+    const { saved } = await restore(url, file, folder);
+    const log = async () => (await appDb().select({ actor: auditLog.actor, summary: auditLog.summary }).from(auditLog).orderBy(auditLog.at));
+    expect(await log()).toEqual([
+      { actor: entry.actor, summary: entry.summary },
+      { actor: "Command line", summary: expect.stringContaining(path.basename(file)) },
+    ]);
+    // What the restore replaced is still in the file it saved.
+    await restore(url, saved!, folder);
+    expect((await log()).map((item) => item.summary)).toContain("Happened after the backup.");
   });
 
   it("keeps other database roles out of the restored accounts", async () => {

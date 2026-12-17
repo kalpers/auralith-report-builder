@@ -29,6 +29,7 @@ const MISSING = "00000000-0000-4000-8000-000000000000";
 /** The database in .env, as builders ask for it. */
 const BUILT_IN = { dataSourceId: null };
 const PASSWORD = "wooden lamp by the sea";
+const by = { name: "Ada", email: "ada@example.test" };
 
 async function call(session: string | undefined, method: string, route: string, body?: unknown, id: string = MISSING) {
   const handlers = await load(route);
@@ -43,7 +44,7 @@ const people = {} as Record<"admin" | "owner" | "editor" | "reader" | "viewer" |
 
 async function join(name: keyof typeof people, role: Role) {
   const email = `${name}@example.test`;
-  const link = name === "admin" ? (await administratorLink({ email, name }))! : await invite({ email, name, role });
+  const link = name === "admin" ? (await administratorLink({ email, name }))! : await invite({ email, name, role }, by);
   const session = await redeemLink(secretIn(link), PASSWORD);
   people[name] = { id: (await personForSession(session))!.id, session };
 }
@@ -281,7 +282,7 @@ describe("accounts", () => {
   const email = "guess@example.test";
 
   it("takes an invitation once, and only stores hashes", async () => {
-    const secret = secretIn(await invite({ email, name: "Guess", role: "viewer" }));
+    const secret = secretIn(await invite({ email, name: "Guess", role: "viewer" }, by));
     const session = await redeemLink(secret, PASSWORD);
     await expect(redeemLink(secret, PASSWORD)).rejects.toThrow("used");
     const stored = JSON.stringify([await appDb().select().from(sessions), await appDb().select().from(users), await appDb().select().from(accountLinks)]);
@@ -290,8 +291,8 @@ describe("accounts", () => {
 
   it("refuses a link that has run out, and replaces old links", async () => {
     const { id } = people.stranger;
-    const first = secretIn(await newLink(id));
-    const second = secretIn(await newLink(id));
+    const first = secretIn(await newLink(id, by));
+    const second = secretIn(await newLink(id, by));
     expect(await personForLink(first)).toBeUndefined();
     expect(await personForLink(second)).toBeDefined();
     await appDb().update(accountLinks).set({ expiresAt: new Date(0) }).where(eq(accountLinks.userId, id));
@@ -315,17 +316,17 @@ describe("accounts", () => {
   });
 
   it("turning an account off takes effect at once, and its reports can be taken over", async () => {
-    await expect(takeOverReports(people.owner.id, people.admin.id)).rejects.toThrow("turned-off");
-    await changePerson(people.owner.id, { disabled: true });
+    await expect(takeOverReports(people.owner.id, { ...by, id: people.admin.id })).rejects.toThrow("turned-off");
+    await changePerson(people.owner.id, { disabled: true }, by);
     expect((await call(people.owner.session, "POST", "reports", { name: "No", dataSourceId: null })).status).toBe(401);
     await expect(signIn("owner@example.test", PASSWORD)).rejects.toMatchObject({ status: 401 });
-    await takeOverReports(people.owner.id, people.admin.id);
+    await takeOverReports(people.owner.id, { ...by, id: people.admin.id });
     expect((await call(people.admin.session, "GET", "reports/[id]/shares", undefined, report)).status).toBe(200);
   });
 
   it("always keeps one administrator", async () => {
-    await expect(changePerson(people.admin.id, { role: "viewer" })).rejects.toThrow("at least one");
-    await expect(changePerson(people.admin.id, { disabled: true })).rejects.toThrow("at least one");
+    await expect(changePerson(people.admin.id, { role: "viewer" }, by)).rejects.toThrow("at least one");
+    await expect(changePerson(people.admin.id, { disabled: true }, by)).rejects.toThrow("at least one");
     expect(await administratorLink({ email: "second@example.test", name: "Second" })).toBeUndefined();
     expect(await administratorLink({ email: "viewer@example.test", name: "Viewer" })).toBeUndefined();
     expect(await administratorLink({ email: "admin@example.test" })).toContain("http://localhost:3300/welcome/");
