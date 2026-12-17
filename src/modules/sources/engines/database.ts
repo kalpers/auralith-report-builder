@@ -1,5 +1,6 @@
 import type { Catalog } from "@/modules/model/links";
 import type { Dialect } from "@/modules/query/dialect";
+import type { Engine } from "@/modules/sources/rules";
 
 /** Why a database refused something, for the reasons a person can do something about. */
 export type Refusal =
@@ -11,7 +12,7 @@ export type Read = (text: string, params?: string[]) => Promise<unknown[][]>;
 
 /**
  * The open connections to a database people report on, whatever kind it is. A new kind needs one of
- * these and a `Dialect`. It only reads, works in UTC, and stops a query after 15 seconds.
+ * these and a `Dialect`. It works in UTC, stops a query after 15 seconds, and only reads where the database can enforce that.
  */
 export type Database = {
   dialect: Dialect;
@@ -28,4 +29,4 @@ export type Database = {
   close: (seconds?: number) => Promise<void>;
 };
 
-export type DataAddress = { host: string; port: number; database: string; username: string; password: string; ssl: "require" | "verify-full" | false };
+export type DataAddress = { engine: Engine; host: string; port: number; database: string; username: string; password: string; ssl: "require" | "verify-full" | false };

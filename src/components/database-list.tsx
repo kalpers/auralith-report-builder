@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { BUILT_IN, type TlsMode } from "@/modules/sources/rules";
+import { BUILT_IN, ENGINE_NAMES, type Engine, type TlsMode } from "@/modules/sources/rules";
 import type { ListedSource } from "@/modules/sources/sources";
 
 import { Problem, useRequest } from "./account-forms";
@@ -15,6 +15,12 @@ const TLS_NAMES: Record<TlsMode, string> = {
   off: "Off (this computer or a network you trust)",
   encrypt: "On",
   verify: "On, and check the server's certificate",
+};
+
+const USUAL: Record<Engine, { port: number; tls: TlsMode }> = {
+  postgres: { port: 5432, tls: "off" },
+  // It can always encrypt, and the network would show the password otherwise.
+  sqlserver: { port: 1433, tls: "encrypt" },
 };
 
 const PageButtons = ({ id, name }: { id: string; name: string }) => (
@@ -29,6 +35,8 @@ type Checked = { tables?: number; warning?: string };
 
 function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource; onDone: (note: string) => void; onCancel: () => void }) {
   const { busy, error, run } = useRequest();
+  const [engine, setEngine] = useState<Engine>(database?.engine ?? "postgres");
+  const usual = database?.engine === engine ? database : USUAL[engine];
   return (
     <form
       aria-label={database ? `Edit ${database.name}` : "Add a database"}
@@ -43,18 +51,24 @@ function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource;
         });
       }}
     >
-      <label className="text-sm sm:col-span-6">Name<input name="name" required maxLength={80} defaultValue={database?.name} autoFocus className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-4">Name<input name="name" required maxLength={80} defaultValue={database?.name} autoFocus className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">
+        Kind
+        <select name="engine" value={engine} onChange={(event) => setEngine(event.target.value as Engine)} className="input mt-1">
+          {(Object.keys(ENGINE_NAMES) as Engine[]).map((kind) => <option key={kind} value={kind}>{ENGINE_NAMES[kind]}</option>)}
+        </select>
+      </label>
       <label className="text-sm sm:col-span-4">Server<input name="host" required maxLength={253} defaultValue={database?.host} placeholder="db.example.com" spellCheck={false} className="input mt-1" /></label>
-      <label className="text-sm sm:col-span-2">Port<input name="port" type="number" min={1} max={65_535} required defaultValue={database?.port ?? 5432} className="input mt-1" /></label>
-      <label className="text-sm sm:col-span-2">Database<input name="database" required maxLength={63} defaultValue={database?.database} spellCheck={false} className="input mt-1" /></label>
-      <label className="text-sm sm:col-span-2">User<input name="username" required maxLength={63} defaultValue={database?.username} autoComplete="off" spellCheck={false} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">Port<input key={engine} name="port" type="number" min={1} max={65_535} required defaultValue={usual.port} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">Database<input name="database" required maxLength={128} defaultValue={database?.database} spellCheck={false} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2">User<input name="username" required maxLength={128} defaultValue={database?.username} autoComplete="off" spellCheck={false} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">
         Password
         <input name="password" type="password" required={!database} maxLength={1000} autoComplete="new-password" placeholder={database && "Leave empty to keep it"} className="input mt-1" />
       </label>
       <label className="text-sm sm:col-span-6">
         Encrypted connection
-        <select name="tls" defaultValue={database?.tls ?? "off"} className="input mt-1">
+        <select key={engine} name="tls" defaultValue={usual.tls} className="input mt-1">
           {(Object.keys(TLS_NAMES) as TlsMode[]).map((mode) => <option key={mode} value={mode}>{TLS_NAMES[mode]}</option>)}
         </select>
       </label>
@@ -117,7 +131,7 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
               <div className="min-w-48 flex-1">
                 <p className="font-medium">{database.name}</p>
                 <p className="text-sm break-all text-muted">
-                  {database.username} at {database.host}:{database.port}/{database.database}, used by {database.reports} {database.reports === 1 ? "report" : "reports"}
+                  {ENGINE_NAMES[database.engine]}: {database.username} at {database.host}:{database.port}/{database.database}, used by {database.reports} {database.reports === 1 ? "report" : "reports"}
                 </p>
               </div>
               <PageButtons id={database.id} name={database.name} />

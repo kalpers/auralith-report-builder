@@ -24,7 +24,7 @@ const TWIN = "auralith_twin_test";
 const reader = new URL(env().DATA_DATABASE_URL);
 const admin = new URL(env().APP_DATABASE_URL);
 const login: DataSourceInput = {
-  name: "Twin", host: reader.hostname, port: Number(reader.port), database: TWIN, tls: "off",
+  engine: "postgres", name: "Twin", host: reader.hostname, port: Number(reader.port), database: TWIN, tls: "off",
   username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),
 };
 const asAdmin = { username: decodeURIComponent(admin.username), password: decodeURIComponent(admin.password) };

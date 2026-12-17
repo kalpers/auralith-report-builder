@@ -9,6 +9,10 @@ test("a second database is added, and a report on it keeps to its own fields", a
   await expect(page.getByLabel("Data from")).toHaveCount(0);
   await page.getByRole("link", { name: "Databases" }).click();
   await page.getByRole("button", { name: "Add a database" }).click();
+  await page.getByLabel("Kind").selectOption("SQL Server");
+  await expect(page.getByLabel("Port")).toHaveValue("1433");
+  await page.getByLabel("Kind").selectOption("PostgreSQL");
+  await expect(page.getByLabel("Port")).toHaveValue("5432");
   await page.getByLabel("Name", { exact: true }).fill("Help desk");
   await page.getByLabel("Server", { exact: true }).fill(reader.hostname);
   await page.getByLabel("Port").fill(reader.port);

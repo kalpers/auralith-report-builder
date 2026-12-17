@@ -36,6 +36,11 @@ jobs:
           docker compose up -d --wait
           npm run db:setup
       - run: npm test
+      - name: Same numbers on SQL Server
+        run: |
+          docker compose --profile sqlserver up -d --wait sqlserver || { docker compose logs sqlserver; exit 1; }
+          npm run test:sqlserver
+          docker compose --profile sqlserver rm --stop --force sqlserver
       - run: npx playwright install --with-deps chromium
       # Builds the app, then drives it in a browser.
       - run: npm run test:e2e

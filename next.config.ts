@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   devIndicators: false,
   poweredByHeader: false,
+  // Has optional parts that can't be bundled.
+  serverExternalPackages: ["mssql"],
   turbopack: { root: import.meta.dirname },
   async headers() {
     return [

@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { env } from "@/config/env";
 import type { DataAddress, Database } from "@/modules/sources/engines/database";
 import { openPostgres, openPostgresUrl } from "@/modules/sources/engines/postgres";
+import { openSqlServer } from "@/modules/sources/engines/sql-server";
 
 import * as schema from "./schema";
 
@@ -13,7 +14,8 @@ function connect() {
 }
 
 /** Connects to a database that was added in the app. */
-export const connectToData = (address: DataAddress, max = 5): Database => openPostgres(address, max);
+export const connectToData = (address: DataAddress, max = 5): Database =>
+  address.engine === "sqlserver" ? openSqlServer(address, max) : openPostgres(address, max);
 
 // `next dev` reloads modules, so the connections are kept on globalThis.
 type Pool = { version: string; database: Database };

@@ -116,7 +116,7 @@ describe("names", () => {
   it("belong to one database, and go with it", async () => {
     const reader = new URL(env().DATA_DATABASE_URL);
     const { id } = await addSource({
-      name: "The same again", host: reader.hostname, port: Number(reader.port), database: reader.pathname.slice(1), tls: "off",
+      engine: "postgres", name: "The same again", host: reader.hostname, port: Number(reader.port), database: reader.pathname.slice(1), tls: "off",
       username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),
     }, by);
     await saveNames({ dataSourceId: id, fields: [change("orders", null, { label: "Elsewhere" })] }, by);

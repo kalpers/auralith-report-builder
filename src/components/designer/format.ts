@@ -51,6 +51,8 @@ export function formatDimension(model: Model, field: Dimension, value: Cell): st
   const type = findColumn(model, field.table, field.column)?.type;
   if (type === "date") return formatDate(String(value), field.grain ?? "day");
   if (type === "boolean") return value === "true" ? "Yes" : "No";
+  // SQL Server writes a float as 1.5000000000000000e+000.
+  if (type === "number" && /e[+-]\d+$/.test(String(value))) return String(Number(value));
   return String(value);
 }
 

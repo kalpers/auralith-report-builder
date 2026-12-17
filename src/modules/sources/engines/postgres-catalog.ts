@@ -1,7 +1,9 @@
 import type { Sql } from "postgres";
 
 import type { Catalog } from "@/modules/model/links";
-import { humanize, type ColumnType, type ModelTable, type Relationship } from "@/modules/model/types";
+import type { ColumnType } from "@/modules/model/types";
+
+import { catalogFrom } from "./catalog";
 
 const ALIKE = { int2: "number", int4: "number", int8: "number", numeric: "number", text: "text", varchar: "text" };
 
@@ -57,41 +59,10 @@ export async function readCatalog(sql: Sql): Promise<Catalog> {
         and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'`,
   ]);
 
-  const foreign = new Set<string>();
-  const primary = new Set<string>();
-  for (const key of keys) {
-    for (const column of key.from_columns) (key.kind === "f" ? foreign : primary).add(`${key.from}.${column}`);
-  }
-
-  const tables = new Map<string, ModelTable>();
-  const types: Catalog["types"] = new Map();
-  for (const row of columns) {
-    const key = `${row.schema}.${row.table}`;
-    let table = tables.get(key);
-    if (!table) tables.set(key, (table = { key, schema: row.schema, name: row.table, label: humanize(row.table), columns: [] }));
-    if (!types.has(key)) types.set(key, new Map());
-    types.get(key)!.set(row.column, row.collation ? `${row.type} (${row.collation})` : row.type);
-    const type = columnType(row.category, row.type);
-    const path = `${key}.${row.column}`;
-    table.columns.push({
-      name: row.column,
-      label: humanize(row.column),
-      type,
-      isKey: foreign.has(path) || (primary.has(path) && (type === "number" || type === "other")),
-    });
-  }
-
-  const relationships: Relationship[] = [];
-  for (const key of keys) {
-    if (key.kind !== "f" || !key.to || !key.to_columns || key.to === key.from) continue;
-    const readable = (table: string, names: string[]) =>
-      names.every((name) => tables.get(table)?.columns.some((column) => column.name === name));
-    if (!readable(key.from, key.from_columns) || !readable(key.to, key.to_columns)) continue;
-    relationships.push({
-      from: key.from,
-      to: key.to,
-      columns: key.from_columns.map((column, i) => [column, key.to_columns![i]!]),
-    });
-  }
-  return { model: { tables: [...tables.values()], relationships }, types, alike: ALIKE, unique: indexes };
+  return catalogFrom({
+    columns: columns.map(({ category, collation, type, ...row }) => ({ ...row, type: columnType(category, type), native: collation ? `${type} (${collation})` : type })),
+    keys,
+    unique: indexes,
+    alike: ALIKE,
+  });
 }

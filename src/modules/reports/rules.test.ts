@@ -4,7 +4,7 @@ import { ask } from "@/modules/ask/ask";
 import { withNames, type FieldName } from "@/modules/model/names";
 import type { Model, ModelColumn } from "@/modules/model/types";
 import { compile } from "@/modules/query/compile";
-import { postgresDialect } from "@/modules/query/dialect";
+import { postgresDialect } from "@/modules/query/postgres-dialect";
 import { previousPeriod, unevenness } from "@/modules/query/explain";
 import { aggregates, checkMeasure, isAdditive, resolveFormula } from "@/modules/query/formula";
 
