@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { findColumn, reachableFrom } from "@/modules/model/types";
+import { findColumn, offeredTables, reachableFrom } from "@/modules/model/types";
 import { dimensionSchema, filterSchema, measureSchema, sourceSchema, valueSchema, type Dimension, type Filter, type Grain } from "@/modules/reports/definition";
 
 import { valueExpression } from "./compile";
@@ -63,7 +63,7 @@ export async function explain(sourceId: string | null, input: ExplainInput, allo
   const before = previousPeriod(period, field.grain ?? "day");
   const filters: Filter[] = [...input.filters, { field, test: { op: "in", values: [before, period] } }];
   const reaches = aggregates(expression).map((aggregate) => reachableFrom(model, baseTable(model, aggregate)));
-  const candidates = model.tables
+  const candidates = offeredTables(model)
     .filter((table) => table.key !== field.table && reaches.every((reach) => reach.has(table.key)))
     .flatMap((table) =>
       table.columns

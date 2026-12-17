@@ -4,7 +4,7 @@ import { useDraggable } from "@dnd-kit/core";
 import { Calendar, ChevronRight, Hash, KeyRound, Pencil, Plus, RefreshCw, Rows3, Sigma, ToggleLeft, Type } from "lucide-react";
 import { useState } from "react";
 
-import type { ColumnType, Model } from "@/modules/model/types";
+import { offeredTables, type ColumnType, type Model } from "@/modules/model/types";
 import type { FieldItem } from "@/modules/reports/build";
 import type { Measure } from "@/modules/reports/definition";
 
@@ -20,15 +20,17 @@ type Props = {
   onRefresh: () => Promise<void>;
 };
 
-function Field({ item, label, Icon, onAdd, children }: {
-  item: FieldItem; label: string; Icon: typeof Hash; onAdd: Props["onAdd"]; children?: React.ReactNode;
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+function Field({ item, label, about = [], Icon, onAdd, children }: {
+  item: FieldItem; label: string; about?: (string | undefined)[]; Icon: typeof Hash; onAdd: Props["onAdd"]; children?: React.ReactNode;
 }) {
   const { setNodeRef, listeners, isDragging } = useDraggable({ id: `field:${JSON.stringify(item)}`, data: { kind: "field", item, label } });
   return (
     <li className={`group/field flex items-center rounded-md hover:bg-hover ${isDragging ? "opacity-40" : ""}`}>
       <button
         ref={setNodeRef} {...listeners} type="button" onClick={() => onAdd(item)}
-        title={`${label}. Drag it onto the page, or click to add it.`}
+        title={[label, ...about, "Drag it onto the page, or click to add it"].filter((part) => part !== undefined).map(sentence).join(" ")}
         className="flex min-w-0 flex-1 touch-none items-center gap-2 px-2 py-1 text-left text-sm"
       >
         <Icon size={14} className="shrink-0 text-muted" aria-hidden />
@@ -46,10 +48,11 @@ export function FieldList({ model, measures, database, onAdd, onMeasure, onRefre
   const wanted = search.trim().toLowerCase();
   const matches = (...names: string[]) => names.some((name) => name.toLowerCase().includes(wanted));
 
-  const tables = model.tables
+  const offered = offeredTables(model);
+  const tables = offered
     .map((table) => ({
       table,
-      columns: table.columns.filter((column) => (showKeys || !column.isKey) && (!wanted || matches(column.label, column.name, table.label))),
+      columns: table.columns.filter((column) => (showKeys || !column.isKey) && (!wanted || matches(column.label, column.name, column.description ?? "", table.label))),
     }))
     .filter(({ table, columns }) => columns.length > 0 || !wanted || matches(table.label));
 
@@ -95,17 +98,21 @@ export function FieldList({ model, measures, database, onAdd, onMeasure, onRefre
           <details key={`${table.key}${wanted ? "?" : ""}`} open={Boolean(wanted) || undefined} className="group/table">
             <summary className="flex list-none items-center gap-1.5 rounded-md px-1.5 py-1.5 text-sm font-medium hover:bg-hover [&::-webkit-details-marker]:hidden">
               <ChevronRight size={14} className="shrink-0 text-muted transition-transform group-open/table:rotate-90" aria-hidden />
-              <span className="truncate" title={table.key}>{table.label}</span>
+              <span className="truncate" title={[table.description, table.key].filter(Boolean).join("\n")}>{table.label}</span>
             </summary>
             <ul className="mb-1 pl-3.5">
               {columns.map((column) => (
-                <Field key={column.name} item={{ kind: "column", table: table.key, column: column.name }} label={column.label} Icon={column.isKey ? KeyRound : TYPE_ICONS[column.type]} onAdd={onAdd} />
+                <Field
+                  key={column.name} item={{ kind: "column", table: table.key, column: column.name }} label={column.label}
+                  about={[column.description, `In the database: ${column.name}`]} Icon={column.isKey ? KeyRound : TYPE_ICONS[column.type]} onAdd={onAdd}
+                />
               ))}
               {!wanted && <Field item={{ kind: "rows", table: table.key }} label="Number of rows" Icon={Rows3} onAdd={onAdd} />}
             </ul>
           </details>
         ))}
         {!model.tables.length && <p className="px-2 py-4 text-sm text-muted">The database role can&apos;t read any tables. Grant it SELECT, then refresh.</p>}
+        {model.tables.length > 0 && !offered.length && <p className="px-2 py-4 text-sm text-muted">An administrator has hidden all tables of this database.</p>}
         {wanted && !tables.length && <p className="px-2 py-4 text-sm text-muted">No field has this name.</p>}
       </div>
       <label className="flex items-center gap-2 border-t border-line px-4 py-2 text-xs text-muted">

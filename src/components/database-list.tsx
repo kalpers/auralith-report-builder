@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Link2, Pencil, Plus, Tag, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -17,8 +17,11 @@ const TLS_NAMES: Record<TlsMode, string> = {
   verify: "On, and check the server's certificate",
 };
 
-const LinksButton = ({ id, name }: { id: string; name: string }) => (
-  <Link href={`/databases/${id}/links`} className="button" aria-label={`Table links in ${name}`}><Link2 size={15} aria-hidden /> Table links</Link>
+const PageButtons = ({ id, name }: { id: string; name: string }) => (
+  <>
+    <Link href={`/databases/${id}/links`} className="button" aria-label={`Table links in ${name}`}><Link2 size={15} aria-hidden /> Table links</Link>
+    <Link href={`/databases/${id}/fields`} className="button" aria-label={`Field names in ${name}`}><Tag size={15} aria-hidden /> Field names</Link>
+  </>
 );
 
 type Checked = { tables?: number; warning?: string };
@@ -103,7 +106,7 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
             <p className="font-medium">{builtIn}</p>
             <p className="text-sm text-muted">Set in .env</p>
           </div>
-          <LinksButton id={BUILT_IN} name={builtIn} />
+          <PageButtons id={BUILT_IN} name={builtIn} />
         </li>
         {databases.map((database) =>
           editing === database.id ? (
@@ -116,7 +119,7 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
                   {database.username} at {database.host}:{database.port}/{database.database}, used by {database.reports} {database.reports === 1 ? "report" : "reports"}
                 </p>
               </div>
-              <LinksButton id={database.id} name={database.name} />
+              <PageButtons id={database.id} name={database.name} />
               <button type="button" className="button" onClick={() => open(database.id)}><Pencil size={15} aria-hidden /> Edit</button>
               <button
                 type="button" className="icon-button" aria-label={`Remove ${database.name}`} disabled={busy || database.reports > 0}

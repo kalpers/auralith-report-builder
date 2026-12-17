@@ -206,14 +206,17 @@ function usedMeasures(visual: Visual, measures: Measure[]): Measure[] {
   return measures.filter((measure) => used.has(measure.id));
 }
 
+/** A name inside a sentence: "Net sales" becomes "net sales", but "VAT" and "Q1" stay as they are. */
+export const inSentence = (label: string) => label.replace(/^\p{Lu}\p{Ll}*(?=[\s-]|$)/u, (word) => word.toLowerCase());
+
 const AGG_LABELS = { sum: "Total", avg: "Average", min: "Lowest", max: "Highest", count: "Count of", count_distinct: "Unique" } as const;
 
 export function valueLabel(model: Model, measures: Measure[], value: Value): string {
   if (value.type === "measure") return measures.find((item) => item.id === value.id)?.name ?? "Deleted measure";
   const table = findTable(model, value.table);
-  if (value.column === "*") return `Number of ${(table?.label ?? value.table).toLowerCase()}`;
+  if (value.column === "*") return `Number of ${inSentence(table?.label ?? value.table)}`;
   const column = findColumn(model, value.table, value.column)?.label ?? value.column;
-  return `${AGG_LABELS[value.agg]} ${column.toLowerCase()}`;
+  return `${AGG_LABELS[value.agg]} ${inSentence(column)}`;
 }
 
 export const dimensionLabel = (model: Model, field: Dimension) =>
@@ -229,5 +232,5 @@ export function visualTitle(model: Model, measures: Measure[], visual: Visual, d
     return field.grain === "month_name" ? "month of the year" : field.grain;
   });
   if (!values.length) return fields.join(", ") || "New visual";
-  return fields.length ? `${values.join(", ")} by ${fields.map((name) => name.toLowerCase()).join(" and ")}` : values.join(", ");
+  return fields.length ? `${values.join(", ")} by ${fields.map(inSentence).join(" and ")}` : values.join(", ");
 }

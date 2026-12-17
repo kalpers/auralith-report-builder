@@ -11,6 +11,8 @@ Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first:
 - Reach a report's database only through `openSource()`, and never leave the `source` out of a query: two databases can have the same table names.
 - Whatever runs compiled SQL must first run its `checks`, in the same snapshot: the values an added link relies on may have started to repeat.
 - Saved database passwords only leave `src/modules/sources` to open a connection. A changed server needs the password typed again.
+- Names given to fields are labels for people. Reports, formulas and SQL keep the database's own names.
+- Offer fields to choose from only through `offeredTables()`. Look up and join fields with the whole model, because reports may use hidden ones.
 - React components never touch the database. `process.env` is read only in `src/config/`.
 - The report format is saved data. Additions must be optional, or raise `version` and convert old reports.
 - Chart colors are checked for color blindness as an ordered set. Don't reorder or extend them. Never use two y-axes.
