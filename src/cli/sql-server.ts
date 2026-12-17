@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 
@@ -15,7 +15,7 @@ async function main() {
   const { SQLSERVER_PASSWORD: admin, DATA_SOURCE_KEY: key, DATA_DATABASE_URL } = env();
   if (!admin || !key) throw new Error('Run "npm run env:create" first. It adds what is missing in .env.');
   const server = { host: "127.0.0.1", port: 5436 };
-  const reader = { username: "report_reader", password: decodeURIComponent(new URL(DATA_DATABASE_URL).password) };
+  const reader = { username: "report_reader", password: DATA_DATABASE_URL ? decodeURIComponent(new URL(DATA_DATABASE_URL).password) : `Aa1${randomBytes(18).toString("hex")}` };
   await freshSqlServerDatabase({ ...server, password: admin }, DATABASE, reader);
   const made = await loadSqlServerSample({ ...server, password: admin }, DATABASE, new Date());
   console.log(`SQL Server has the sample data: ${made.orders} orders with ${made.items} items.`);

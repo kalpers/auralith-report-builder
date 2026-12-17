@@ -101,7 +101,7 @@ describe("what is recorded", () => {
   });
 
   it("databases, links, names and row rules, without passwords", async () => {
-    const reader = new URL(env().DATA_DATABASE_URL);
+    const reader = new URL(env().DATA_DATABASE_URL!);
     const password = decodeURIComponent(reader.password);
     secrets.push(password);
     const login = { engine: "postgres" as const, name: "Help", host: reader.hostname, port: Number(reader.port), database: "sample_support", username: decodeURIComponent(reader.username), tls: "off" as const };

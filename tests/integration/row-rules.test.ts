@@ -38,7 +38,7 @@ beforeAll(async () => {
   [kim, sam] = (await appDb().insert(users).values([
     { email: "kim@example.test", name: "Kim", role: "builder" }, { email: "sam@example.test", name: "Sam", role: "viewer" },
   ]).returning({ id: users.id })) as [{ id: string }, { id: string }];
-  const reader = new URL(env().DATA_DATABASE_URL);
+  const reader = new URL(env().DATA_DATABASE_URL!);
   ({ id: support } = await addSource({
     engine: "postgres", name: "Support", host: reader.hostname, port: Number(reader.port), database: "sample_support", tls: "off",
     username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),

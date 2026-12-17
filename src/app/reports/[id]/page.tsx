@@ -13,7 +13,7 @@ import { canBuild } from "@/modules/accounts/roles";
 import { modelForReport } from "@/modules/query/viewer";
 import { getReport } from "@/modules/reports/store";
 import { rulesFor } from "@/modules/sources/row-rules";
-import { builtInName, findSource } from "@/modules/sources/sources";
+import { sourceName } from "@/modules/sources/sources";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -49,7 +49,7 @@ export default async function ReportPage({ params }: Props) {
       </WelcomeFrame>
     );
   }
-  const database = canBuild(person) ? { id: dataSourceId, name: dataSourceId ? (await findSource(dataSourceId)).name : builtInName() } : undefined;
+  const database = canBuild(person) ? { id: dataSourceId, name: await sourceName(dataSourceId) } : undefined;
   const limited = (await rulesFor(person, dataSourceId)).length > 0;
   return (
     <Designer

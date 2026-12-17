@@ -37,6 +37,10 @@ It needs `.env` but not `npm ci`. Run `docker:up` again after changing the code.
 
 ### Report on your own databases
 
+PostgreSQL always stores the accounts and reports. The data you report on can be in PostgreSQL, SQL Server or Snowflake, and stays there.
+
+**Only using PostgreSQL for storage?** Empty `DATA_DATABASE_URL` in `.env`, so it says `DATA_DATABASE_URL=`, and restart. The sample then disappears from the app, and `db:setup` no longer loads it. Reports made on it stay, but show a message until you put the address back. The support sample is a database like any other: remove it on the Databases page, once no report uses it.
+
 Administrators add them on the Databases page. The connection is tried before it is saved. Use a role that can only read:
 
 ```sql
@@ -90,7 +94,7 @@ In Docker, `127.0.0.1` means the container. For a database on this computer, use
 - The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them, or a link you add yourself.
 - **Every builder can read everything in every database you add**, unless a row rule limits them. Give the role only what builders may see. Viewers only see the reports shared with them.
 - You choose the database when you make a report, and the report keeps it. One report can't combine databases.
-- The database in `.env` (`DATA_DATABASE_URL`) is always there too. To replace the sample with your own, change it and restart.
+- The database in `.env` (`DATA_DATABASE_URL`) is listed too, if there is one. It has to be PostgreSQL. To replace the sample with your own, change it and restart.
 - Passwords are stored encrypted with `DATA_SOURCE_KEY` from `.env`, and are never shown again. Without that key they can't be read, and an administrator has to enter each one again.
 - Turn on encryption for a database on another computer. Only "check the server's certificate" also protects against someone who pretends to be that server.
 

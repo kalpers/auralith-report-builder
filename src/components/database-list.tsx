@@ -104,7 +104,7 @@ function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource;
   );
 }
 
-export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]; builtIn: string }) {
+export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]; builtIn?: string }) {
   const router = useRouter();
   const { busy, error, run } = useRequest();
   const [editing, setEditing] = useState<string>();
@@ -137,13 +137,16 @@ export function DatabaseList({ databases, builtIn }: { databases: ListedSource[]
       <Problem>{error}</Problem>
       {note && <p role="status" className="rounded-md bg-accent-soft px-3 py-2 text-sm">{note}</p>}
       <ul className="divide-y divide-line rounded-lg border border-line">
-        <li className="flex flex-wrap items-center gap-2 px-4 py-3">
-          <div className="min-w-48 flex-1">
-            <p className="font-medium">{builtIn}</p>
-            <p className="text-sm text-muted">Set in .env</p>
-          </div>
-          <PageButtons id={BUILT_IN} name={builtIn} />
-        </li>
+        {builtIn !== undefined && (
+          <li className="flex flex-wrap items-center gap-2 px-4 py-3">
+            <div className="min-w-48 flex-1">
+              <p className="font-medium">{builtIn}</p>
+              <p className="text-sm text-muted">Set in .env</p>
+            </div>
+            <PageButtons id={BUILT_IN} name={builtIn} />
+          </li>
+        )}
+        {builtIn === undefined && !databases.length && <li className="px-4 py-8 text-center text-muted">No databases yet. Add the one you want to report on.</li>}
         {databases.map((database) =>
           editing === database.id ? (
             <li key={database.id} className="p-3"><DatabaseForm database={database} onDone={done} onCancel={() => open()} /></li>

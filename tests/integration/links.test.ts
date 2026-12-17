@@ -20,7 +20,7 @@ const by = { name: "Ada", email: "ada@example.test" };
 
 /** A shop without foreign keys, except from sales to stores. */
 const SHOP = "auralith_links_test";
-const reader = new URL(env().DATA_DATABASE_URL);
+const reader = new URL(env().DATA_DATABASE_URL!);
 const login = { username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password) };
 const server = testDatabaseUrl(env().APP_DATABASE_URL, "postgres");
 

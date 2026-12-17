@@ -14,11 +14,14 @@ type Database = { id: string | null; name: string };
 
 const count = (number: number, word: string) => `${number} ${word}${number === 1 ? "" : "s"}`;
 
-export function ReportList({ reports, databases }: { reports: Item[]; databases: Database[] }) {
-  /** Only builders get a list of databases. */
+type Props = { reports: Item[]; databases: Database[]; builder: boolean; admin: boolean };
+
+/** Only builders get a list of databases. It is empty until an administrator adds one, unless .env has one. */
+export function ReportList({ reports, databases, builder, admin }: Props) {
   const canCreate = databases.length > 0;
   const many = databases.length > 1;
-  const [databaseId, setDatabaseId] = useState("");
+  const [databaseId, setDatabaseId] = useState(databases[0]?.id ?? "");
+  const builtIn = databases.find((database) => database.id === null)?.name ?? "a database no longer in .env";
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -65,9 +68,14 @@ export function ReportList({ reports, databases }: { reports: Item[]; databases:
         )}
       </div>
       {error && <p role="alert" className="mb-4 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+      {builder && !canCreate && (
+        <p className="mb-4 rounded-md bg-accent-soft px-3 py-2 text-sm">
+          There is no database to report on yet. {admin ? <>Add one on the <Link href="/databases" className="underline">Databases page</Link>.</> : "An administrator can add one."}
+        </p>
+      )}
       {reports.length === 0 ? (
         <p className="rounded-lg border border-dashed border-line px-6 py-16 text-center text-muted">
-          {canCreate ? "No reports yet. Make one and drag your data onto the page." : "No reports have been shared with you yet."}
+          {builder ? "No reports yet. Make one and drag your data onto the page." : "No reports have been shared with you yet."}
         </p>
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">
@@ -78,7 +86,7 @@ export function ReportList({ reports, databases }: { reports: Item[]; databases:
                 <span className="text-sm text-muted" suppressHydrationWarning>
                   {count(report.pages, "page")}, {count(report.visuals, "visual")}. Changed{" "}
                   {new Date(report.updatedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-                  {many && `. Data from ${report.dataSource ?? databases[0]!.name}`}
+                  {many && `. Data from ${report.dataSource ?? builtIn}`}
                   {report.owner && `. Shared by ${report.owner}`}
                 </span>
               </Link>

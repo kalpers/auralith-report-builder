@@ -18,13 +18,18 @@ const SECOND_SAMPLE = "sample_support";
 /** Gets the databases ready. Safe to run again: it replaces the sample data and never touches reports. */
 async function main() {
   const appUrl = new URL(env().APP_DATABASE_URL);
-  const dataUrl = new URL(env().DATA_DATABASE_URL);
+  const { DATA_DATABASE_URL } = env();
   const app = postgres(appUrl.href, { max: 1, onnotice: () => {} });
   try {
     const db = drizzle(app);
     await migrate(db, { migrationsFolder: "drizzle" });
     console.log("Report storage is ready.");
 
+    if (!DATA_DATABASE_URL) {
+      console.log("There is no DATA_DATABASE_URL, so no sample data was loaded. Add the databases to report on in the app.");
+      return;
+    }
+    const dataUrl = new URL(DATA_DATABASE_URL);
     // The sample is only ever written to its own database, on the server that stores the reports.
     if (dataUrl.host !== appUrl.host || dataUrl.pathname !== `/${SAMPLE}`) {
       console.log("DATA_DATABASE_URL is your own database, so no sample data was loaded and nothing there was changed.");

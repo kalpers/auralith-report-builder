@@ -8,7 +8,7 @@ import type { Person } from "@/modules/accounts/sign-in";
 import { record } from "@/modules/audit/log";
 import { difference, listed, who } from "@/modules/audit/words";
 import { ReportError } from "@/modules/query/formula";
-import { findSource } from "@/modules/sources/sources";
+import { builtInName, findSource } from "@/modules/sources/sources";
 
 import { emptyDefinition, type ReportDefinition } from "./definition";
 
@@ -60,6 +60,7 @@ export async function getReport(person: Person, id: string, needed: Access = "vi
 export async function createReport(person: Person, name: string, dataSourceId: string | null, definition: ReportDefinition = emptyDefinition()) {
   if (!canBuild(person)) throw new HttpError(403, "Your account can view reports, but not make them.");
   if (dataSourceId) await findSource(dataSourceId);
+  else if (builtInName() === undefined) throw new ReportError("Choose the database this report gets its data from.");
   const [report] = await appDb().insert(reports).values({ name, definition, dataSourceId, ownerId: person.id }).returning({ id: reports.id });
   return report!.id;
 }

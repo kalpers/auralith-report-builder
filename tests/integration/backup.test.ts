@@ -113,7 +113,7 @@ describe("backup and restore", { timeout: 90_000 }, () => {
 
   it("keeps other database roles out of the restored accounts", async () => {
     await restore(url, (await backup(url, folder)).file, folder);
-    const reader = decodeURIComponent(new URL(env().DATA_DATABASE_URL).username);
+    const reader = decodeURIComponent(new URL(env().DATA_DATABASE_URL!).username);
     expect(await ask(`select has_database_privilege('${reader}', '${name}', 'connect') as allowed`)).toEqual([{ allowed: false }]);
   });
 
