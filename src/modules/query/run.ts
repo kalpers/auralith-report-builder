@@ -6,8 +6,9 @@ import type { Database, Refusal } from "@/modules/sources/engines/database";
 import { listLinks } from "@/modules/sources/links";
 import { listNames } from "@/modules/sources/names";
 import { rulesFor } from "@/modules/sources/row-rules";
-import { openSource } from "@/modules/sources/sources";
+import { openForReports, openSource } from "@/modules/sources/sources";
 
+import { keptAnswer } from "./answers";
 import { compile } from "./compile";
 import { ReportError } from "./formula";
 
@@ -21,7 +22,10 @@ export type QueryResult = {
   skippedFilters: string[];
   sql: string;
   params: string[];
+  /** How long the database took, also when the answer was kept. */
   milliseconds: number;
+  /** When the numbers were read, as an ISO instant. */
+  readAt: string;
 };
 
 const CATALOG_LIFETIME = 60_000;
@@ -50,25 +54,33 @@ async function modelOf(sourceId: string | null, database: Database, fresh = fals
 /** The model of a database. Its tables are read again at most once a minute, unless `fresh` is set. */
 export const getModel = async (sourceId: string | null, fresh = false) => modelOf(sourceId, await openSource(sourceId), fresh);
 
-/** Answers a question for a person, so only from the rows they may see. The rules are read each time, as the links are. */
-export async function runQuery(person: { id: string }, sourceId: string | null, spec: QuerySpec): Promise<QueryResult> {
-  const database = await openSource(sourceId);
+/**
+ * Answers a question for a person, so only from the rows they may see. The rules are read each time, as the links are,
+ * and are part of the compiled query, so a kept answer only goes to people who may see the same rows.
+ * `maxAge` refuses kept answers older than that many milliseconds.
+ */
+export async function runQuery(person: { id: string }, sourceId: string | null, spec: QuerySpec, maxAge?: number): Promise<QueryResult> {
+  const { database, keepMinutes } = await openForReports(sourceId);
   const [model, rules] = await Promise.all([modelOf(sourceId, database), rulesFor(person, sourceId)]);
   const query = compile(database.dialect, model, spec, rules);
-  const started = performance.now();
+  const key = JSON.stringify([sourceId, query.text, query.params, query.checks, query.order]);
   try {
-    // One snapshot, so no row can come in between the check and the totals.
-    const answer = query.checks.length ? await database.readChecked(query) : { rows: await database.read(query.text, query.params) };
-    if (answer.problem !== undefined) throw new ReportError(answer.problem);
-    const rows = answer.rows as Cell[][];
+    const { answer, at } = await keptAnswer({ database, key, minutes: keepMinutes, maxAge }, async () => {
+      const started = performance.now();
+      // One snapshot, so no row can come in between the check and the totals.
+      const read = query.checks.length ? await database.readChecked(query) : { rows: await database.read(query.text, query.params) };
+      if (read.problem !== undefined) throw new ReportError(read.problem);
+      return { rows: read.rows as Cell[][], milliseconds: Math.round(performance.now() - started) };
+    });
     return {
-      rows: rows.slice(0, spec.limit),
-      truncated: rows.length > spec.limit,
+      rows: answer.rows.slice(0, spec.limit),
+      truncated: answer.rows.length > spec.limit,
       additive: query.additive,
       skippedFilters: query.skippedFilters,
       sql: query.text,
       params: query.params,
-      milliseconds: Math.round(performance.now() - started),
+      milliseconds: answer.milliseconds,
+      readAt: new Date(at).toISOString(),
     };
   } catch (error) {
     throw readable(error, database.refusal(error));

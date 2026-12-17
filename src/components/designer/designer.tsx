@@ -19,10 +19,11 @@ import {
 
 import { AskBar } from "./ask-bar";
 import { BuildPanel } from "./build-panel";
-import { post, refreshData } from "./data";
+import { forgetData, post, refreshData } from "./data";
 import { ExplainDialog, MeasureDialog, SqlDialog } from "./dialogs";
 import { FieldList } from "./field-list";
 import { newFilter } from "./filter-choice";
+import { Freshness } from "./freshness";
 import { findSpace, place, type Guide } from "./layout";
 import { ShareDialog } from "./share-dialog";
 import { Menu } from "./overlays";
@@ -215,6 +216,9 @@ export function Designer({ id, initial, revision, initialModel, access, database
     }
   };
 
+  // Opening a report again asks the server, which knows how long answers may be kept.
+  useEffect(() => forgetData, []);
+
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
@@ -361,7 +365,8 @@ export function Designer({ id, initial, revision, initialModel, access, database
               }
             </Canvas>
             )}
-            <nav aria-label="Pages" className="no-print flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-t border-line px-3">
+            <div className="no-print flex h-10 shrink-0 items-center border-t border-line">
+            <nav aria-label="Pages" className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-3">
               {definition.pages.map((item) =>
                 item.id === page.id && editing ? (
                   <TextBox
@@ -386,6 +391,8 @@ export function Designer({ id, initial, revision, initialModel, access, database
                 </>
               )}
             </nav>
+            <Freshness />
+            </div>
           </div>
           {editing && whole && (
             <BuildPanel

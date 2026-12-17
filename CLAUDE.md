@@ -9,8 +9,9 @@ Self-hosted drag-and-drop report builder for PostgreSQL, SQL Server and Snowflak
 - Problems a person can fix throw `ReportError`, with a message in plain words. It is shown to them as written.
 - `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `store.ts`. The same goes for the dialects in `query`.
 - Log unexpected errors through `logError()`, never `console.error(error)`: database errors carry the values people typed or stored.
-- Reach a report's database only through `openSource()`, and never leave the `source` out of a query: two databases can have the same table names.
+- Reach a report's database only through `openSource()` (or `openForReports()`, in `runQuery`), and never leave the `source` out of a query: two databases can have the same table names.
 - Whatever runs compiled SQL must first run its `checks`, in the same snapshot, through `readChecked()`: the values an added link relies on may have started to repeat.
+- Answers are kept in `query/answers.ts`, by the compiled SQL and all its values. Check access and compile first, every time. Whatever else decides an answer goes in the key. Never write answers to disk. Tests that change data turn this off with `keepMinutes: 0`.
 - Saved database passwords only leave `src/modules/sources` to open a connection. A changed server needs the password typed again.
 - Names given to fields are labels for people. Reports, formulas and SQL keep the database's own names.
 - Offer fields to choose from only through `offeredTables()`. Look up and join fields with the whole model, because reports may use hidden ones.

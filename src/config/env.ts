@@ -6,6 +6,8 @@ const schema = z
     APP_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     /** A PostgreSQL database to report on. Empty: only the databases added in the app. */
     DATA_DATABASE_URL: z.union([z.literal("").transform(() => undefined), z.url({ protocol: /^postgres(ql)?$/ })]).optional(),
+    /** How long answers from that database are kept in memory. 0: never. */
+    DATA_KEEP_MINUTES: z.union([z.literal("").transform(() => 5), z.coerce.number().int().min(0).max(1440)]).default(5),
     APP_BASE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3300"),
     /** The file for unexpected errors. Empty: only the terminal. */
     ERROR_LOG: z.string().default("logs/errors.log"),

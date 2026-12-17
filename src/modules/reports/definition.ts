@@ -102,6 +102,9 @@ export const querySchema = z.object({
 });
 export type QuerySpec = z.infer<typeof querySchema>;
 
+/** Not part of the question: how old a kept answer may be, in milliseconds. The browser sends the time since the last refresh. */
+export const maxAgeSchema = z.number().int().min(0).optional();
+
 /** Empty: the database in .env. */
 export const dataSourceIdSchema = z.uuid().nullable();
 

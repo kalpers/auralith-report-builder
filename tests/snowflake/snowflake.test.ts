@@ -24,6 +24,8 @@ import { answers, HOST, KNOWN, keys, loadStandIn, otherKeys, runInStandIn, sent,
 
 const by = { name: "Ada", email: "ada@example.test" };
 const login: DataSourceInput = {
+  // These tests change the data, and look at each query that is sent.
+  keepMinutes: 0,
   engine: "snowflake", name: "Snow", host: HOST, port: 443, database: "SAMPLE", username: "report_reader", password: keys.privateKey, tls: "verify", warehouse: "TEST_WH", role: "",
 };
 const address = { ...login, ssl: "verify-full" as const };

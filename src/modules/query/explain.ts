@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { findColumn, offeredTables, reachableFrom } from "@/modules/model/types";
-import { dimensionSchema, filterSchema, measureSchema, sourceSchema, valueSchema, type Dimension, type Filter, type Grain } from "@/modules/reports/definition";
+import { dimensionSchema, filterSchema, maxAgeSchema, measureSchema, sourceSchema, valueSchema, type Dimension, type Filter, type Grain } from "@/modules/reports/definition";
 
 import { valueExpression } from "./compile";
 import { aggregates, baseTable, isAdditive, ReportError } from "./formula";
@@ -14,11 +14,12 @@ export const explainSchema = z.object({
   filters: z.array(filterSchema).max(80),
   measures: z.array(measureSchema).max(200),
   source: sourceSchema,
+  maxAge: maxAgeSchema,
 });
 
 export type DriverItem = { value: string | null; previous: number; current: number; change: number };
 export type Driver = { field: Dimension; items: DriverItem[] };
-export type Explanation = { period: string; previousPeriod: string; previous: number; current: number; drivers: Driver[] };
+export type Explanation = { period: string; previousPeriod: string; previous: number; current: number; drivers: Driver[]; /** When the oldest of its numbers were read. */ readAt: string };
 
 const MOST_FIELDS = 16;
 const MOST_ITEMS = 60;
@@ -53,7 +54,7 @@ export type ExplainInput = Omit<z.infer<typeof explainSchema>, "source">;
 /** Finds which fields best account for a value's change since the period before. `allowed` limits the fields it may name. */
 export async function explain(person: { id: string }, sourceId: string | null, input: ExplainInput, allowed?: Dimension[]): Promise<Explanation> {
   const model = await getModel(sourceId);
-  const { value, field, period, measures } = input;
+  const { value, field, period, measures, maxAge } = input;
   const expression = valueExpression(model, { measures }, value);
   if (!isAdditive(expression)) {
     throw new ReportError("Only totals can be explained: sums and row counts. The parts of an average or ratio don't add up to the whole.");
@@ -74,7 +75,7 @@ export async function explain(person: { id: string }, sourceId: string | null, i
     .slice(0, MOST_FIELDS);
 
   const query = (dimensions: Dimension[]) =>
-    runQuery(person, sourceId, { dimensions, values: [value], filters, measures, sort: "category", limit: MOST_ITEMS * 2 });
+    runQuery(person, sourceId, { dimensions, values: [value], filters, measures, sort: "category", limit: MOST_ITEMS * 2 }, maxAge);
   const [total, ...results] = await Promise.all([query([field]), ...candidates.map((candidate) => query([candidate, field]))]);
 
   const totalAt = (at: string) => Number(total.rows.find((row) => row[0] === at)?.[1] ?? 0);
@@ -96,6 +97,7 @@ export async function explain(person: { id: string }, sourceId: string | null, i
     previousPeriod: before,
     previous: totalAt(before),
     current: totalAt(period),
+    readAt: [total, ...results].map((result) => result.readAt).sort()[0]!,
     drivers: drivers
       .sort((a, b) => unevenness(b.items) - unevenness(a.items))
       .slice(0, 4)

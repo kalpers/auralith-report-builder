@@ -62,17 +62,19 @@ function passwordOf(row: Row): string {
   return password;
 }
 
-/** A read-only connection to a database people report on. Empty: the one in .env. */
-export async function openSource(id: string | null): Promise<Database> {
+/** A read-only connection to a database people report on, and how long its answers may be kept. Empty: the one in .env. */
+export async function openForReports(id: string | null): Promise<{ database: Database; keepMinutes: number }> {
   if (id === null) {
     const database = builtInData();
     if (!database) throw new ReportError("This needs the database that was set in .env, which is no longer there. An administrator can put DATA_DATABASE_URL back and restart the app.");
-    return database;
+    return { database, keepMinutes: env().DATA_KEEP_MINUTES };
   }
   // Read each time, so a change counts at once, also when another copy of the app made it.
   const row = await findSource(id);
-  return dataPool(id, row.updatedAt.toISOString(), () => addressOf({ ...row, password: passwordOf(row) }));
+  return { database: dataPool(id, row.updatedAt.toISOString(), () => addressOf({ ...row, password: passwordOf(row) })), keepMinutes: row.keepMinutes };
 }
+
+export const openSource = async (id: string | null): Promise<Database> => (await openForReports(id)).database;
 
 /** For builders, who choose where a new report gets its data. */
 export async function sourceChoices(): Promise<{ id: string | null; name: string }[]> {
@@ -83,9 +85,9 @@ export async function sourceChoices(): Promise<{ id: string | null; name: string
 
 /** For administrators. Never with the password. */
 export async function listSources() {
-  const { id, name, engine, host, port, database, username, tls, warehouse, role } = dataSources;
+  const { id, name, engine, host, port, database, username, tls, warehouse, role, keepMinutes } = dataSources;
   return appDb()
-    .select({ id, name, engine, host, port, database, username, tls, warehouse, role, reports: count(reports.id) })
+    .select({ id, name, engine, host, port, database, username, tls, warehouse, role, keepMinutes, reports: count(reports.id) })
     .from(dataSources)
     .leftJoin(reports, eq(reports.dataSourceId, id))
     .groupBy(id)
@@ -162,11 +164,11 @@ export async function addSource({ password, ...input }: DataSourceInput, by: Act
   return { id, ...checked };
 }
 
-const PARTS = { name: "name", engine: "kind", host: "server", port: "port", database: "database", username: "user", tls: "encryption", warehouse: "warehouse", role: "role" } as const;
+const PARTS = { name: "name", engine: "kind", host: "server", port: "port", database: "database", username: "user", tls: "encryption", warehouse: "warehouse", role: "role", keepMinutes: "minutes to keep answers" } as const;
 
-/** What changed in a connection, in words. Never the password itself. */
-function connectionChange(before: Row, after: Omit<Row, "id" | "password" | "createdAt" | "updatedAt">, newPassword: boolean): string {
-  const changed = (Object.keys(PARTS) as (keyof typeof PARTS)[]).filter((part) => before[part] !== after[part]);
+/** What changed in a database's settings, in words. Never the password itself. */
+function connectionChange(before: Row, after: Omit<Row, "id" | "password" | "createdAt" | "updatedAt" | "keepMinutes"> & { keepMinutes?: number }, newPassword: boolean): string {
+  const changed = (Object.keys(PARTS) as (keyof typeof PARTS)[]).filter((part) => after[part] !== undefined && before[part] !== after[part]);
   return [...changed.map((part) => `${PARTS[part]} from ${before[part] ?? "(none)"} to ${after[part] ?? "(none)"}`), ...(newPassword ? ["password typed again"] : [])].join(", ");
 }
 

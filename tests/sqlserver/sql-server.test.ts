@@ -22,7 +22,7 @@ const password = env().SQLSERVER_PASSWORD;
 if (!password) throw new Error('These tests need SQL Server. Run "npm run env:create" and "npm run sqlserver:up".');
 const admin = { host: "127.0.0.1", port: 5436, password };
 const reader = { username: "auralith_test_reader", password: "only-for-the-tests" };
-const login = (database: string, name = database): DataSourceInput => ({ engine: "sqlserver", name, host: admin.host, port: admin.port, database, ...reader, tls: "encrypt" });
+const login = (database: string, name = database): DataSourceInput => ({ engine: "sqlserver", name, host: admin.host, port: admin.port, database, ...reader, tls: "encrypt", keepMinutes: 0 });
 const by = { name: "Ada", email: "ada@example.test" };
 const onServer = (database: string, sql: string) => asSqlServerAdmin(admin, database, (pool) => pool.batch(sql));
 

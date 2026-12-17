@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { BUILT_IN, ENGINE_NAMES, type Engine, type TlsMode } from "@/modules/sources/rules";
+import { BUILT_IN, ENGINE_NAMES, USUAL_KEEP_MINUTES, type Engine, type TlsMode } from "@/modules/sources/rules";
 import type { ListedSource } from "@/modules/sources/sources";
 
 import { Problem, useRequest } from "./account-forms";
@@ -24,6 +24,9 @@ const USUAL: Record<Engine, { port: number; tls: TlsMode }> = {
   snowflake: { port: 443, tls: "verify" },
 };
 
+const KEEP_CHOICES = [0, 1, 5, 15, 60];
+const keepName = (minutes: number) => (minutes === 0 ? "Don't keep them" : minutes === 60 ? "1 hour" : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
+
 const PageButtons = ({ id, name }: { id: string; name: string }) => (
   <>
     <Link href={`/databases/${id}/links`} className="button" aria-label={`Table links in ${name}`}><Link2 size={15} aria-hidden /> Table links</Link>
@@ -38,6 +41,7 @@ function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource;
   const { busy, error, run } = useRequest();
   const [engine, setEngine] = useState<Engine>(database?.engine ?? "postgres");
   const snowflake = engine === "snowflake";
+  const keep = database?.keepMinutes ?? USUAL_KEEP_MINUTES;
   const usual = database?.engine === engine ? database : USUAL[engine];
   return (
     <form
@@ -93,6 +97,15 @@ function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource;
           {(Object.keys(TLS_NAMES) as TlsMode[]).map((mode) => <option key={mode} value={mode}>{TLS_NAMES[mode]}</option>)}
         </select>
       </label>
+      <div className="text-sm sm:col-span-6">
+        <label>
+          Keep answers for
+          <select name="keepMinutes" defaultValue={keep} aria-describedby="keep-help" className="input mt-1">
+            {[...new Set([...KEEP_CHOICES, keep])].sort((a, b) => a - b).map((minutes) => <option key={minutes} value={minutes}>{keepName(minutes)}</option>)}
+          </select>
+        </label>
+        <p id="keep-help" className="mt-1 text-muted">Reports open faster and ask the database less often, but can show numbers that are this old. Each report says when its numbers were read.</p>
+      </div>
       <div className="space-y-3 sm:col-span-6">
         <Problem>{error}</Problem>
         <div className="flex justify-end gap-2">
