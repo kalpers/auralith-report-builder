@@ -21,6 +21,7 @@ const USUAL: Record<Engine, { port: number; tls: TlsMode }> = {
   postgres: { port: 5432, tls: "off" },
   // It can always encrypt, and the network would show the password otherwise.
   sqlserver: { port: 1433, tls: "encrypt" },
+  snowflake: { port: 443, tls: "verify" },
 };
 
 const PageButtons = ({ id, name }: { id: string; name: string }) => (
@@ -36,6 +37,7 @@ type Checked = { tables?: number; warning?: string };
 function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource; onDone: (note: string) => void; onCancel: () => void }) {
   const { busy, error, run } = useRequest();
   const [engine, setEngine] = useState<Engine>(database?.engine ?? "postgres");
+  const snowflake = engine === "snowflake";
   const usual = database?.engine === engine ? database : USUAL[engine];
   return (
     <form
@@ -55,18 +57,37 @@ function DatabaseForm({ database, onDone, onCancel }: { database?: ListedSource;
       <label className="text-sm sm:col-span-2">
         Kind
         <select name="engine" value={engine} onChange={(event) => setEngine(event.target.value as Engine)} className="input mt-1">
-          {(Object.keys(ENGINE_NAMES) as Engine[]).map((kind) => <option key={kind} value={kind}>{ENGINE_NAMES[kind]}</option>)}
+          {(Object.keys(ENGINE_NAMES) as Engine[]).map((kind) => <option key={kind} value={kind}>{ENGINE_NAMES[kind]}{kind === "snowflake" && " (untested)"}</option>)}
         </select>
       </label>
-      <label className="text-sm sm:col-span-4">Server<input name="host" required maxLength={253} defaultValue={database?.host} placeholder="db.example.com" spellCheck={false} className="input mt-1" /></label>
-      <label className="text-sm sm:col-span-2">Port<input key={engine} name="port" type="number" min={1} max={65_535} required defaultValue={usual.port} className="input mt-1" /></label>
+      {snowflake && (
+        <p className="rounded-md bg-accent-soft px-3 py-2 text-sm sm:col-span-6">
+          Snowflake support hasn&apos;t been tried on a real account yet. Compare its numbers with your own before you rely on them.
+        </p>
+      )}
+      <label className={`text-sm ${snowflake ? "sm:col-span-6" : "sm:col-span-4"}`}>Server<input name="host" required maxLength={253} defaultValue={database?.host} placeholder={snowflake ? "myorg-myaccount.snowflakecomputing.com" : "db.example.com"} spellCheck={false} className="input mt-1" /></label>
+      <label className="text-sm sm:col-span-2" hidden={snowflake}>Port<input key={engine} name="port" type="number" min={1} max={65_535} required defaultValue={usual.port} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">Database<input name="database" required maxLength={128} defaultValue={database?.database} spellCheck={false} className="input mt-1" /></label>
       <label className="text-sm sm:col-span-2">User<input name="username" required maxLength={128} defaultValue={database?.username} autoComplete="off" spellCheck={false} className="input mt-1" /></label>
-      <label className="text-sm sm:col-span-2">
-        Password
-        <input name="password" type="password" required={!database} maxLength={1000} autoComplete="new-password" placeholder={database && "Leave empty to keep it"} className="input mt-1" />
-      </label>
-      <label className="text-sm sm:col-span-6">
+      {snowflake ? (
+        <>
+          <label className="text-sm sm:col-span-2">Warehouse<input name="warehouse" required maxLength={255} defaultValue={database?.warehouse ?? ""} spellCheck={false} className="input mt-1" /></label>
+          <label className="text-sm sm:col-span-6">Role<input name="role" maxLength={255} defaultValue={database?.role ?? ""} placeholder="The user's own" spellCheck={false} className="input mt-1" /></label>
+          <label className="text-sm sm:col-span-6">
+            Private key
+            <textarea
+              name="password" required={!database} maxLength={10_000} rows={4} autoComplete="off" spellCheck={false} className="input mt-1 h-auto font-mono text-xs"
+              placeholder={database ? "Leave empty to keep it" : "-----BEGIN PRIVATE KEY-----"}
+            />
+          </label>
+        </>
+      ) : (
+        <label className="text-sm sm:col-span-2">
+          Password
+          <input name="password" type="password" required={!database} maxLength={1000} autoComplete="new-password" placeholder={database && "Leave empty to keep it"} className="input mt-1" />
+        </label>
+      )}
+      <label className="text-sm sm:col-span-6" hidden={snowflake}>
         Encrypted connection
         <select key={engine} name="tls" defaultValue={usual.tls} className="input mt-1">
           {(Object.keys(TLS_NAMES) as TlsMode[]).map((mode) => <option key={mode} value={mode}>{TLS_NAMES[mode]}</option>)}

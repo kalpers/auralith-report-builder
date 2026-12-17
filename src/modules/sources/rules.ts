@@ -6,9 +6,9 @@ import { dataSourceIdSchema } from "../reports/definition";
 export const BUILT_IN = "built-in";
 
 /** The kinds of databases people can report on. A new one needs a dialect, and a file in `engines`. */
-export const ENGINES = ["postgres", "sqlserver"] as const;
+export const ENGINES = ["postgres", "sqlserver", "snowflake"] as const;
 export type Engine = (typeof ENGINES)[number];
-export const ENGINE_NAMES: Record<Engine, string> = { postgres: "PostgreSQL", sqlserver: "SQL Server" };
+export const ENGINE_NAMES: Record<Engine, string> = { postgres: "PostgreSQL", sqlserver: "SQL Server", snowflake: "Snowflake" };
 
 /** "encrypt" hides the traffic, and "verify" also makes sure it is the right server. */
 export const TLS_MODES = ["off", "encrypt", "verify"] as const;
@@ -18,20 +18,37 @@ const short = (what: string, max: number) => z.string(`Enter ${what}.`).trim().m
 // The most SQL Server allows. PostgreSQL allows 63.
 const named = (what: string) => short(what, 128);
 
-export const dataSourceSchema = z.object({
+const sourceFields = z.object({
   engine: z.enum(ENGINES, "Choose the kind of database."),
   name: short("a name", 80),
   host: short("the server's address", 253).regex(/^[\w.-]+$/, "Give the server's address without a port, instance name or https://, such as db.example.com."),
   port: z.coerce.number("Enter a port number.").int("Enter a port number.").min(1, "Enter a port number.").max(65_535, "Port numbers go up to 65535."),
   database: named("the database's name"),
   username: named("the user name"),
-  password: z.string().min(1, "Enter the password.").max(1000),
+  /** For Snowflake, the private key. */
+  password: z.string().min(1, "Enter the password.").max(10_000),
   tls: z.enum(TLS_MODES),
+  /** Only for Snowflake. */
+  warehouse: z.string().trim().max(255).optional(),
+  role: z.string().trim().max(255).optional(),
 });
+
+/** A key goes to this address, so it has to be Snowflake's. */
+const SNOWFLAKE = /^[a-z0-9][a-z0-9_.-]*\.snowflakecomputing\.(com|cn)$/i;
+
+function fitsEngine({ engine, host, port, tls, warehouse }: z.infer<typeof sourceFields>, context: z.RefinementCtx) {
+  if (engine !== "snowflake") return;
+  const refuse = (message: string) => context.addIssue({ code: "custom", message });
+  if (!SNOWFLAKE.test(host)) refuse("Give the account's address, such as myorg-myaccount.snowflakecomputing.com.");
+  if (port !== 443 || tls !== "verify") refuse("Snowflake is always reached on port 443, with its certificate checked.");
+  if (!warehouse) refuse("Enter the warehouse that runs the queries.");
+}
+
+export const dataSourceSchema = sourceFields.superRefine(fitsEngine);
 export type DataSourceInput = z.infer<typeof dataSourceSchema>;
 
 /** Without a password, the saved one stays. */
-export const dataSourceChangeSchema = dataSourceSchema.extend({ password: z.string().max(1000) });
+export const dataSourceChangeSchema = sourceFields.extend({ password: z.string().max(10_000) }).superRefine(fitsEngine);
 
 const part = z.string("Choose the tables and columns to link.").min(1, "Choose the tables and columns to link.").max(200);
 

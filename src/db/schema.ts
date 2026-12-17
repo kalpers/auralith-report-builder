@@ -70,6 +70,9 @@ export const dataSources = pgTable("data_sources", {
   /** Encrypted with the key in .env, and only readable for this row. See modules/sources/secret-box.ts. */
   password: text("password").notNull(),
   tls: text("tls", { enum: TLS_MODES }).notNull(),
+  /** Only for Snowflake. */
+  warehouse: text("warehouse"),
+  role: text("role"),
   createdAt: instant("created_at").notNull().defaultNow(),
   /** Also tells the open connections that they are out of date. */
   updatedAt: instant("updated_at").notNull().defaultNow(),

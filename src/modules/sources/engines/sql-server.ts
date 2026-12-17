@@ -2,7 +2,7 @@ import mssql from "mssql";
 
 import { sqlServerDialect } from "@/modules/query/sql-server-dialect";
 
-import type { DataAddress, Database, Read, Refusal } from "./database";
+import { checkedWith, type DataAddress, type Database, type Read, type Refusal } from "./database";
 import { readSqlServerCatalog } from "./sql-server-catalog";
 
 const TIME_LIMIT = 15_000;
@@ -99,14 +99,14 @@ export function openSqlServer({ host, port, database, username, password, ssl }:
   return {
     dialect: sqlServerDialect,
     read,
-    inSnapshot: async (work) => {
+    readChecked: async (query) => {
       // Without snapshots, locks keep the rows as they were. Others have to wait until this is done.
       const [[allowed]] = (await read("select cast(snapshot_isolation_state as int) from sys.databases where database_id = db_id()")) as [[number]];
       const { SNAPSHOT, SERIALIZABLE } = mssql.ISOLATION_LEVEL;
       const transaction = new mssql.Transaction(await connect());
       await transaction.begin(allowed === 1 ? SNAPSHOT : SERIALIZABLE);
       try {
-        return await work((text, params) => run(new mssql.Request(transaction), text, params));
+        return await checkedWith((text, params) => run(new mssql.Request(transaction), text, params), query);
       } finally {
         // Nothing was changed. After some errors the server has already ended it.
         await transaction.rollback().catch(() => {});

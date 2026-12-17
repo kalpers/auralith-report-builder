@@ -21,6 +21,18 @@ export default defineConfig({
       {
         extends: true,
         test: {
+          name: "snowflake",
+          environment: "node",
+          setupFiles: ["tests/integration/test-database.ts"],
+          include: ["tests/snowflake/**/*.test.ts"],
+          fileParallelism: false,
+          testTimeout: 60_000,
+          hookTimeout: 180_000,
+        },
+      },
+      {
+        extends: true,
+        test: {
           name: "sqlserver",
           environment: "node",
           setupFiles: ["tests/integration/test-database.ts"],

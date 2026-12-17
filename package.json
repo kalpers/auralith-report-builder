@@ -1,7 +1,7 @@
 {
   "name": "auralith-report-builder",
   "version": "0.1.0",
-  "description": "Self-hosted drag-and-drop report builder for PostgreSQL and SQL Server",
+  "description": "Self-hosted drag-and-drop report builder for PostgreSQL, SQL Server and Snowflake",
   "private": true,
   "license": "AGPL-3.0-only",
   "engines": {
@@ -17,6 +17,8 @@
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
     "test:sqlserver": "vitest run --project sqlserver",
+    "snowflake:stand-in": "docker compose --profile snowflake up -d --build --wait snowflake-stand-in",
+    "test:snowflake": "vitest run --project snowflake",
     "test:e2e": "next build && playwright test",
     "env:create": "node scripts/create-env.mjs",
     "db:generate": "drizzle-kit generate",

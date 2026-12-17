@@ -79,5 +79,20 @@ services:
       start_period: 60s
       retries: 20
 
+  # Stands in for Snowflake in tests: `npm run snowflake:stand-in`. It isn't Snowflake, and keeps nothing.
+  snowflake-stand-in:
+    profiles: [snowflake]
+    build:
+      context: tests/snowflake/stand-in
+      args:
+        PYTHON_IMAGE: ${PYTHON_IMAGE:-python:3.13-slim}
+    ports:
+      - "127.0.0.1:5437:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
 volumes:
   postgres_data:

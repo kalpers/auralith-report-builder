@@ -9,9 +9,11 @@ export type Found = {
   keys: { kind: "p" | "f"; from: string; to: string | null; from_columns: string[]; to_columns: string[] | null }[];
   unique: Catalog["unique"];
   alike: Catalog["alike"];
+  /** The database accepts rows that break its own keys. */
+  keysMayRepeat?: true;
 };
 
-export function catalogFrom({ columns, keys, unique, alike }: Found): Catalog {
+export function catalogFrom({ columns, keys, unique, alike, keysMayRepeat }: Found): Catalog {
   const foreign = new Set<string>();
   const primary = new Set<string>();
   for (const key of keys) {
@@ -46,6 +48,7 @@ export function catalogFrom({ columns, keys, unique, alike }: Found): Catalog {
       from: key.from,
       to: key.to,
       columns: key.from_columns.map((column, i) => [column, key.to_columns![i]!]),
+      ...(keysMayRepeat && { mayRepeat: true }),
     });
   }
   return { model: { tables: [...tables.values()], relationships }, types, alike, unique };

@@ -15,6 +15,7 @@ jobs:
       # Docker Hub limits how often GitHub's shared machines may download, so CI uses Google's copy of it.
       POSTGRES_IMAGE: mirror.gcr.io/library/postgres:17-alpine
       NODE_IMAGE: mirror.gcr.io/library/node:26-trixie-slim
+      PYTHON_IMAGE: mirror.gcr.io/library/python:3.13-slim
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,6 +42,12 @@ jobs:
           docker compose --profile sqlserver up -d --wait sqlserver || { docker compose logs sqlserver; exit 1; }
           npm run test:sqlserver
           docker compose --profile sqlserver rm --stop --force sqlserver
+      # Not Snowflake itself, which has no version to run here.
+      - name: Same numbers on the Snowflake stand-in
+        run: |
+          npm run snowflake:stand-in || { docker compose logs snowflake-stand-in; exit 1; }
+          npm run test:snowflake
+          docker compose --profile snowflake rm --stop --force snowflake-stand-in
       - run: npx playwright install --with-deps chromium
       # Builds the app, then drives it in a browser.
       - run: npm run test:e2e

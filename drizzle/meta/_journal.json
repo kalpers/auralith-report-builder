@@ -57,6 +57,13 @@
       "when": 1797515130250,
       "tag": "0007_database_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797517562929,
+      "tag": "0008_snowflake_settings",
+      "breakpoints": true
     }
   ]
 }
