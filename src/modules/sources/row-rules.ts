@@ -5,7 +5,6 @@ import { rowRules, users } from "@/db/schema";
 import { HttpError } from "@/http/errors";
 import { record, type Actor } from "@/modules/audit/log";
 import { difference, listed, who } from "@/modules/audit/words";
-import { introspect } from "@/modules/model/introspect";
 import { withLinks } from "@/modules/model/links";
 import { ruleReach, type RowRule } from "@/modules/model/row-rules";
 import { findColumn } from "@/modules/model/types";
@@ -36,7 +35,7 @@ export type ListedRule = Awaited<ReturnType<typeof listRules>>[number];
 
 /** Checks the field, and returns what to save. Only tables the rule can't limit can be opened. */
 async function checked(sourceId: string | null, field: { table: string; column: string }, change: RowRuleChange): Promise<RowRuleChange> {
-  const [catalog, links] = await Promise.all([introspect(await openSource(sourceId)), listLinks(sourceId)]);
+  const [catalog, links] = await Promise.all([(await openSource(sourceId)).catalog(), listLinks(sourceId)]);
   const model = withLinks(catalog, links);
   const found = findColumn(model, field.table, field.column);
   if (!found) throw new ReportError(`The database has no ${field.table}.${field.column} that can be read. Reload the page.`);

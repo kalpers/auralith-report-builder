@@ -69,8 +69,8 @@ describe("numbers", () => {
     await limit();
     const [hand] = await dataSql()`select count(*)::int as n from sales.orders`;
     expect(Number((await ask({ values: [rows("sales.orders")] }, sam))[0]![0])).toBe(hand!.n);
-    const [tickets] = await (await openSource(support))`select count(*)::int as n from support.tickets`;
-    expect(Number((await ask({ values: [rows("support.tickets")] }, kim, support))[0]![0])).toBe(tickets!.n);
+    const [tickets] = await (await openSource(support)).read("select count(*)::int from support.tickets");
+    expect(Number((await ask({ values: [rows("support.tickets")] }, kim, support))[0]![0])).toBe(tickets![0]);
   });
 
   it("can't be widened by a filter, and lists only show allowed values", async () => {
@@ -123,12 +123,12 @@ describe("tables a rule can't limit", () => {
   it("never open up because a link or a field is gone", async () => {
     const link = { dataSourceId: support, from: "support.tickets", to: "support.departments", columns: [["topic", "topic"]] as [string, string][] };
     await addLink(link, by);
-    const sql = await openSource(support);
-    const [first] = await sql`select department from support.departments order by 1 limit 1`;
-    await limit({ dataSourceId: support, table: "support.departments", column: "department", values: [first!.department] });
+    const { read } = await openSource(support);
+    const department = String((await read("select department from support.departments order by 1 limit 1"))[0]![0]);
+    await limit({ dataSourceId: support, table: "support.departments", column: "department", values: [department] });
     const tickets = { values: [rows("support.tickets")] };
-    const [hand] = await sql`select count(*)::int as n from support.tickets t join support.departments d on d.topic = t.topic where d.department = ${first!.department}`;
-    expect(Number((await ask(tickets, kim, support))[0]![0])).toBe(hand!.n);
+    const [hand] = await read("select count(*)::int from support.tickets t join support.departments d on d.topic = t.topic where d.department = $1", [department]);
+    expect(Number((await ask(tickets, kim, support))[0]![0])).toBe(hand![0]);
     await removeLink((await listLinks(support))[0]!.id, by);
     await expect(ask(tickets, kim, support)).rejects.toThrow("Tickets can't be limited");
 
