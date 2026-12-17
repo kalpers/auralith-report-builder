@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { afterAll, describe, expect, it } from "vitest";
 
 import { closeConnections, dataSql } from "@/db";
@@ -5,6 +7,9 @@ import { explain } from "@/modules/query/explain";
 import { getModel, runQuery } from "@/modules/query/run";
 import type { QuerySpec, Value } from "@/modules/reports/definition";
 import { sampleMeasures } from "@/modules/reports/sample";
+
+/** Someone without row rules. */
+const anyone = { id: randomUUID() };
 
 /** These read the sample database made by `npm run db:setup`, and compare with SQL written by hand. */
 
@@ -14,7 +19,7 @@ const channel = { table: "sales.channels", column: "channel" };
 const category = { table: "sales.products", column: "category" };
 const month = { table: "sales.calendar", column: "date", grain: "month" as const };
 const run = (rest: Partial<QuerySpec>) =>
-  runQuery(null, { dimensions: [], values: [], filters: [], measures: sampleMeasures, sort: "category", limit: 5000, ...rest });
+  runQuery(anyone, null, { dimensions: [], values: [], filters: [], measures: sampleMeasures, sort: "category", limit: 5000, ...rest });
 
 afterAll(closeConnections);
 
@@ -98,7 +103,7 @@ describe("safety", () => {
 describe("explain", () => {
   it("finds the loss planted in the sample's last month", async () => {
     const { rows } = await run({ dimensions: [month] });
-    const result = await explain(null, { value: measure("revenue"), field: month, period: String(rows.at(-1)![0]), filters: [], measures: sampleMeasures });
+    const result = await explain(anyone, null, { value: measure("revenue"), field: month, period: String(rows.at(-1)![0]), filters: [], measures: sampleMeasures });
     const top = result.drivers.map((driver) => [driver.field.column, driver.items[0]!.value]);
     expect(top).toContainEqual(["channel", "Wholesale"]);
     expect(top).toContainEqual(["region", "West"]);

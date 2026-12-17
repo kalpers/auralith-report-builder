@@ -12,6 +12,7 @@ import { currentPerson, pagePerson } from "@/http/session";
 import { canBuild } from "@/modules/accounts/roles";
 import { modelForReport } from "@/modules/query/viewer";
 import { getReport } from "@/modules/reports/store";
+import { rulesFor } from "@/modules/sources/row-rules";
 import { builtInName, findSource } from "@/modules/sources/sources";
 
 type Props = { params: Promise<{ id: string }> };
@@ -49,9 +50,10 @@ export default async function ReportPage({ params }: Props) {
     );
   }
   const database = canBuild(person) ? { id: dataSourceId, name: dataSourceId ? (await findSource(dataSourceId)).name : builtInName() } : undefined;
+  const limited = (await rulesFor(person, dataSourceId)).length > 0;
   return (
     <Designer
-      key={id} id={id} initial={{ name, definition }} revision={revision} access={access} database={database}
+      key={id} id={id} initial={{ name, definition }} revision={revision} access={access} database={database} limited={limited}
       initialModel={database ? model : modelForReport(model, definition)}
     />
   );

@@ -1,3 +1,4 @@
+import type { RowRule } from "@/modules/model/row-rules";
 import { findBase, findColumn, findTable, reachableFrom, type Model, type ModelColumn, type Relationship } from "@/modules/model/types";
 import type { Dimension, Filter, Grain, QuerySpec, Value } from "@/modules/reports/definition";
 
@@ -66,6 +67,10 @@ function repeatedProblem(model: Model, { from, to, columns }: Relationship) {
   return `${label(from)} can't be combined with ${label(to)} right now: several rows of ${label(to)} have the same ${names}, so totals would count twice. An administrator can correct the data or the link between these tables.`;
 }
 
+/** Doesn't name the rule's field, because viewers see this too. */
+const closedProblem = (model: Model, table: string) =>
+  `Your account may only see part of this data, and ${findTable(model, table)?.label ?? table} can't be limited to that part. An administrator can open it to you.`;
+
 /** Every dimension is sent as text, so the browser can send the same text back as an exact filter. */
 function dimensionSql(model: Model, field: Dimension, alias: string) {
   const source = `${alias}.${quote(field.column)}`;
@@ -92,8 +97,11 @@ export function valueExpression(model: Model, spec: Pick<QuerySpec, "measures">,
  *
  * Each aggregation runs over its own table and only joins towards the "one" side of a link, so
  * no row is counted twice. Values from different tables are totalled apart, then lined up by dimension.
+ *
+ * `rules` limit the person who asks. Unlike a filter, a rule is never skipped: a table it can't limit is
+ * refused, unless an administrator opened it.
  */
-export function compile(model: Model, spec: QuerySpec): CompiledQuery {
+export function compile(model: Model, spec: QuerySpec, rules: RowRule[]): CompiledQuery {
   if (!spec.dimensions.length && !spec.values.length) throw new ReportError("Add a field to see data.");
   const params: string[] = [];
   const bind = (value: string, type: string) => `$${params.push(value)}::${type}`;
@@ -152,6 +160,10 @@ export function compile(model: Model, spec: QuerySpec): CompiledQuery {
       select.push(`${sql} as ${leaf.name}`);
     }
     const where: string[] = [];
+    for (const { table, column, values, openTables } of rules) {
+      if (reach.has(table)) where.push(filterSql(model, { field: { table, column }, test: { op: "in", values } }, aliasOf(table), bind));
+      else if (!openTables.includes(base)) throw new ReportError(closedProblem(model, base));
+    }
     for (const filter of spec.filters) {
       if (reach.has(filter.field.table)) where.push(filterSql(model, filter, aliasOf(filter.field.table), bind));
       else skipped.add(fieldName(model, filter.field));

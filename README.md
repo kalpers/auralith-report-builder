@@ -48,7 +48,7 @@ grant select on all tables in schema public to report_reader;
 In Docker, `127.0.0.1` means the container. For a database on this computer, use `host.docker.internal` as its address.
 
 - The fields come from the tables and views this role can read. Tables can be combined where a foreign key links them, or a link you add yourself.
-- **Every builder can read everything in every database you add.** Give the role only what builders may see. Viewers only see the reports shared with them.
+- **Every builder can read everything in every database you add**, unless a row rule limits them. Give the role only what builders may see. Viewers only see the reports shared with them.
 - You choose the database when you make a report, and the report keeps it. One report can't combine databases.
 - The database in `.env` (`DATA_DATABASE_URL`) is always there too. To replace the sample with your own, change it and restart.
 - Passwords are stored encrypted with `DATA_SOURCE_KEY` from `.env`, and are never shown again. Without that key they can't be read, and an administrator has to enter each one again.
@@ -73,6 +73,17 @@ On the Databases page, choose "Field names" to rename, describe or hide tables a
 - **Hiding keeps nothing secret.** A builder can still use a hidden field in a formula. Take it away from the database role instead.
 - Two fields of one table can't have the same name, unless one is hidden. The same goes for two tables.
 
+### Limit which rows someone sees
+
+On the Databases page, choose "Row rules" to let a person see only some rows, such as those of their own region. To try it, limit someone to one value of Regions: Region in the sample.
+
+- **People without a rule see everything** in the reports they can open. Add the rule before you share a report with someone new.
+- A rule counts in every report on that database, also in lists of values, explanations and the questions of builders. The report says that part of the data is left out, on screen and on paper. A CSV file doesn't say so.
+- It limits every table that leads to its field through foreign keys or table links, the same way reports join them. With several rules, a row has to fit them all. Rows where the field is blank only show if you choose (blank).
+- Tables that don't lead there can't be limited. A visual that counts or lists them on their own shows a message, unless you tick the table in the rule. Joined to rows the person may see, they show what belongs to those rows.
+- If a link, table or field that a rule needs disappears, the person gets a message, never more data.
+- Rules aren't for administrators, who can remove them. Filters and formulas saved in a report can still be read by the people it is shared with.
+
 ### Let others in
 
 1. Put a reverse proxy with HTTPS on the same computer, sending requests to `127.0.0.1:3300` and keeping the `Host` header.
@@ -90,7 +101,7 @@ npm run restore -- backups/<file>.dump      # puts them back
 - Make a backup before each update of the app, and keep copies on another disk. Nothing makes or deletes backups for you.
 - The file holds email addresses, password hashes, encrypted database passwords and filter values. It isn't encrypted, so keep it as safe as the database. Only restore files you made yourself: restoring runs what is in them.
 - It doesn't hold `.env` or the data you report on. Keep a copy of `DATA_SOURCE_KEY` too, but somewhere else: together they give access to your databases. Back up your own database separately.
-- A restore replaces everything, so later changes to passwords, roles and turned-off accounts are gone too. Everyone has to sign in again, and unused invitations need a new link.
+- A restore replaces everything, so later changes to passwords, roles, row rules and turned-off accounts are gone too. Everyone has to sign in again, and unused invitations need a new link.
 - The data a restore replaces is first saved as `backups/before-restore-<time>.dump`. Restore that file to undo it. If a restore fails, nothing changes.
 - For a new computer: follow Start up to `docker compose up`, then run `restore` in place of `db:setup`. To get the sample data as well, run `db:setup` after it.
 
@@ -111,7 +122,7 @@ An unexpected error shows the person a code. Search for that code in `logs/error
 | Role | |
 |---|---|
 | **Viewer** | Opens reports shared with them, and can filter, drill down, explain changes and download what they show |
-| **Builder** | Makes and shares reports. Can query everything in every database that was added. |
+| **Builder** | Makes and shares reports. Can query everything in every database that was added, within their row rules. |
 | **Administrator** | A builder who also manages people and databases. Doesn't see private reports. Can take over the reports of an account that is turned off or is a viewer. |
 
 New reports are private. The owner can share one with people or with everyone, to view or to edit. Only the owner can share or delete it.
@@ -145,7 +156,7 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
-| `src/modules/sources` | The databases people report on, their passwords, the links between their tables, and the names of their fields |
+| `src/modules/sources` | The databases people report on, their passwords, the links between their tables, the names of their fields, and who sees which rows |
 | `src/http` | Sessions, the error log, and the helpers every API route goes through |
 | `src/modules/ask` | Turns typed words into a visual |
 | `src/components/designer` | The designer |
@@ -156,6 +167,7 @@ Decisions worth knowing:
 - **No double counting.** Each total runs over its own table and joins only towards the "one" side of a foreign key or link. Totals from different tables are worked out apart and then lined up. A split that would repeat rows is refused with a reason.
 - **Totals come from the database.** Averages and ratios can't be added up from rows, so tables ask for their total row separately.
 - **Filters never lie.** When a filter can't reach a value, the visual says so.
+- **Row rules close, never open.** They are part of every query a person runs. A table they can't limit is refused unless an administrator opened it.
 - **One axis for each unit.** Values in different units get separate panels, never a second axis.
 - **Accounts.** Passwords are hashed with Argon2id. Sessions and links are random, and only their hashes are stored. A hidden report answers the same as a missing one.
 - **Databases never mix.** Every question to the server names its database or its saved visual, and answers are kept by that.
@@ -176,6 +188,6 @@ Accounts and reports made by tests go to their own databases, `auralith_reports_
 
 ## Not built yet
 
-Single sign-on, two-step sign-in, an audit log, rules for which rows each person sees, sending email, other databases.
+Single sign-on, two-step sign-in, an audit log, sending email, other databases.
 
 License: AGPL-3.0.

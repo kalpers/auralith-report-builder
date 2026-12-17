@@ -91,6 +91,23 @@ export const fieldNames = pgTable(
   (table) => [unique("field_names_field_unique").on(table.dataSourceId, table.tableKey, table.columnName).nullsNotDistinct()],
 );
 
+/** Which rows of a database a person may see. Without a rule, they see all of them. */
+export const rowRules = pgTable(
+  "row_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Empty: the database in .env. */
+    dataSourceId: uuid("data_source_id").references(() => dataSources.id, { onDelete: "cascade" }),
+    tableKey: text("table_key").notNull(),
+    columnName: text("column_name").notNull(),
+    values: jsonb("values").$type<(string | null)[]>().notNull(),
+    /** Tables that don't lead to this field, and are shown in full. Others are refused. */
+    openTables: jsonb("open_tables").$type<string[]>().notNull(),
+  },
+  (table) => [unique("row_rules_field_unique").on(table.userId, table.dataSourceId, table.tableKey, table.columnName).nullsNotDistinct()],
+);
+
 export const reports = pgTable(
   "reports",
   {

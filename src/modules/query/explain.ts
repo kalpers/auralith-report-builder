@@ -51,7 +51,7 @@ export function unevenness(items: DriverItem[]): number {
 export type ExplainInput = Omit<z.infer<typeof explainSchema>, "source">;
 
 /** Finds which fields best account for a value's change since the period before. `allowed` limits the fields it may name. */
-export async function explain(sourceId: string | null, input: ExplainInput, allowed?: Dimension[]): Promise<Explanation> {
+export async function explain(person: { id: string }, sourceId: string | null, input: ExplainInput, allowed?: Dimension[]): Promise<Explanation> {
   const model = await getModel(sourceId);
   const { value, field, period, measures } = input;
   const expression = valueExpression(model, { measures }, value);
@@ -74,7 +74,7 @@ export async function explain(sourceId: string | null, input: ExplainInput, allo
     .slice(0, MOST_FIELDS);
 
   const query = (dimensions: Dimension[]) =>
-    runQuery(sourceId, { dimensions, values: [value], filters, measures, sort: "category", limit: MOST_ITEMS * 2 });
+    runQuery(person, sourceId, { dimensions, values: [value], filters, measures, sort: "category", limit: MOST_ITEMS * 2 });
   const [total, ...results] = await Promise.all([query([field]), ...candidates.map((candidate) => query([candidate, field]))]);
 
   const totalAt = (at: string) => Number(total.rows.find((row) => row[0] === at)?.[1] ?? 0);

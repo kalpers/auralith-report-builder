@@ -7,6 +7,7 @@ import type { Model } from "@/modules/model/types";
 import type { QuerySpec } from "@/modules/reports/definition";
 import { listLinks } from "@/modules/sources/links";
 import { listNames } from "@/modules/sources/names";
+import { rulesFor } from "@/modules/sources/row-rules";
 import { openSource } from "@/modules/sources/sources";
 
 import { compile } from "./compile";
@@ -51,9 +52,11 @@ async function modelOf(sourceId: string | null, sql: Sql, fresh = false): Promis
 /** The model of a database. Its tables are read again at most once a minute, unless `fresh` is set. */
 export const getModel = async (sourceId: string | null, fresh = false) => modelOf(sourceId, await openSource(sourceId), fresh);
 
-export async function runQuery(sourceId: string | null, spec: QuerySpec): Promise<QueryResult> {
+/** Answers a question for a person, so only from the rows they may see. The rules are read each time, as the links are. */
+export async function runQuery(person: { id: string }, sourceId: string | null, spec: QuerySpec): Promise<QueryResult> {
   const sql = await openSource(sourceId);
-  const query = compile(await modelOf(sourceId, sql), spec);
+  const [model, rules] = await Promise.all([modelOf(sourceId, sql), rulesFor(person, sourceId)]);
+  const query = compile(model, spec, rules);
   const started = performance.now();
   const answer = async (on: Pick<Sql, "unsafe">) => {
     for (const { text, problem } of query.checks) {

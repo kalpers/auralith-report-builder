@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { env } from "@/config/env";
@@ -13,6 +15,9 @@ import { listNames, saveNames } from "@/modules/sources/names";
 import { fieldNamesSchema, type FieldNamesInput } from "@/modules/sources/rules";
 import { addSource, removeSource } from "@/modules/sources/sources";
 
+/** Someone without row rules. */
+const anyone = { id: randomUUID() };
+
 type Change = FieldNamesInput["fields"][number];
 const change = (table: string, column: string | null, rest: Partial<Change>): Change => ({ table: `sales.${table}`, column, label: "", description: "", hidden: false, ...rest });
 const save = (...fields: Change[]) => saveNames({ dataSourceId: null, fields });
@@ -22,7 +27,7 @@ const channel = { table: "sales.channels", column: "channel" };
 const month = { table: "sales.calendar", column: "date", grain: "month" as const };
 const revenue = { type: "measure" as const, id: "revenue" };
 const ask = (rest: Partial<QuerySpec> = {}) =>
-  runQuery(null, { dimensions: [region], values: [revenue], filters: [], measures: sampleMeasures, sort: "category", limit: 1000, ...rest });
+  runQuery(anyone, null, { dimensions: [region], values: [revenue], filters: [], measures: sampleMeasures, sort: "category", limit: 1000, ...rest });
 
 beforeEach(async () => { await appDb().delete(fieldNames); });
 afterAll(closeConnections);
@@ -59,7 +64,7 @@ describe("numbers", () => {
   it("explaining a change doesn't bring up hidden fields", async () => {
     const period = String((await ask({ dimensions: [month] })).rows.at(-1)![0]);
     const fields = async () =>
-      (await explain(null, { value: revenue, field: month, period, filters: [], measures: sampleMeasures })).drivers.map((driver) => driver.field.column);
+      (await explain(anyone, null, { value: revenue, field: month, period, filters: [], measures: sampleMeasures })).drivers.map((driver) => driver.field.column);
     expect(await fields()).toEqual(expect.arrayContaining(["channel", "region"]));
     await save(change("channels", "channel", { hidden: true }), change("regions", null, { hidden: true }));
     const left = await fields();

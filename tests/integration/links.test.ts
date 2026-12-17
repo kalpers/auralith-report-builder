@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -11,6 +13,9 @@ import { tableLinkSchema } from "@/modules/sources/rules";
 import { addSource, removeSource } from "@/modules/sources/sources";
 
 import { testDatabaseUrl } from "../database";
+
+/** Someone without row rules. */
+const anyone = { id: randomUUID() };
 
 /** A shop without foreign keys, except from sales to stores. */
 const SHOP = "auralith_links_test";
@@ -67,7 +72,7 @@ const toItems = () => link("sales", "items", ["company", "company"], ["item", "c
 const field = (table: string, column: string): Dimension => ({ table: `shop.${table}`, column });
 const amount: Value = { type: "column", table: "shop.sales", column: "amount", agg: "sum" };
 const ask = (dimensions: Dimension[], rest: Partial<QuerySpec> = {}) =>
-  runQuery(source, { dimensions, values: [amount], filters: [], measures: [], sort: "category", limit: 100, ...rest });
+  runQuery(anyone, source, { dimensions, values: [amount], filters: [], measures: [], sort: "category", limit: 100, ...rest });
 const numbers = async (dimensions: Dimension[]) => (await ask(dimensions)).rows.map((row) => [row[0], Number(row.at(-1))]);
 const byHand = async (text: string) => [...(await shop.unsafe(text).values())].map((row) => [row[0], Number(row[1])]);
 

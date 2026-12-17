@@ -92,7 +92,7 @@ describe("every route", () => {
   });
 
   it("keeps people and databases to administrators", async () => {
-    for (const [method, route] of [["POST", "data-sources"], ["PUT", "data-sources/[id]"], ["DELETE", "data-sources/[id]"], ["POST", "links"], ["DELETE", "links/[id]"], ["PUT", "fields"], ["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
+    for (const [method, route] of [["POST", "data-sources"], ["PUT", "data-sources/[id]"], ["DELETE", "data-sources/[id]"], ["POST", "links"], ["DELETE", "links/[id]"], ["PUT", "fields"], ["POST", "row-rules"], ["PUT", "row-rules/[id]"], ["DELETE", "row-rules/[id]"], ["POST", "people"], ["PATCH", "people/[id]"], ["POST", "people/[id]/link"], ["POST", "people/[id]/take-over"]] as const) {
       expect((await call(people.owner.session, method, route, {}, people.admin.id)).status, route).toBe(403);
       expect((await call(people.viewer.session, method, route, {}, people.admin.id)).status, route).toBe(403);
     }
@@ -221,6 +221,59 @@ describe("what a viewer can read", () => {
       (await listReports({ ...people[name], name, email: "", role: name === "viewer" ? "viewer" : "builder" })).find((item) => item.id === json.id);
     expect((await listed("viewer"))!.dataSource).toBeUndefined();
     expect((await listed("owner"))!.dataSource).toBe("Help desk");
+  });
+});
+
+describe("a person with a row rule", () => {
+  const rule = { dataSourceId: null, table: west.field.table, column: west.field.column, values: ["West"], openTables: [] };
+  const revenue = { type: "measure" as const, id: "revenue" };
+  const page = definition.pages.find((item) => item.visuals.some((visual) => visual.type === "card" && visual.values.some((value) => value.type === "measure" && value.id === "revenue")))!;
+  const card = page.visuals.find((visual) => visual.type === "card" && visual.values.some((value) => value.type === "measure" && value.id === "revenue"))!;
+  const total = async (name: keyof typeof people, source: object) => {
+    const { status, json } = await call(people[name].session, "POST", "query", { dimensions: [], values: [revenue], filters: [], measures: definition.measures, sort: "category", limit: 1, source });
+    expect(status).toBe(200);
+    return Number(json.rows[0][0]);
+  };
+  const byHand = async (region: string) => {
+    const [row] = await dataSql()`
+      select sum(i.quantity * i.unit_price * (1 - i.discount))::float8 as revenue from sales.order_items i
+      join sales.orders o on o.id = i.order_id join sales.customers c on c.id = o.customer_id
+      join sales.regions r on r.id = c.region_id where r.region = ${region}`;
+    return Number(row!.revenue);
+  };
+
+  it("only gets their rows through the routes, as a viewer and as a builder, until the rule is gone", async () => {
+    const shared = { reportId: report, pageId: page.id, visualId: card.id };
+    const asked = [["viewer", shared], ["reader", BUILT_IN]] as const;
+    const everything = await total("owner", BUILT_IN);
+    for (const [name, source] of asked) {
+      expect(await total(name, source)).toBeCloseTo(everything, 2);
+      const added = await call(people.admin.session, "POST", "row-rules", { ...rule, userId: people[name].id });
+      expect(added.status).toBe(200);
+      expect(await total(name, source)).toBeCloseTo(await byHand("West"), 2);
+      expect(await total("owner", BUILT_IN)).toBeCloseTo(everything, 2);
+      expect((await call(people.admin.session, "PUT", "row-rules/[id]", { values: ["North"], openTables: [] }, added.json.id)).status).toBe(200);
+      expect(await total(name, source)).toBeCloseTo(await byHand("North"), 2);
+      expect((await call(people.admin.session, "DELETE", "row-rules/[id]", undefined, added.json.id)).status).toBe(200);
+      expect(await total(name, source)).toBeCloseTo(everything, 2);
+      expect((await call(people.admin.session, "DELETE", "row-rules/[id]", undefined, added.json.id)).status).toBe(404);
+    }
+  });
+
+  it("explains a change from their rows only", async () => {
+    const date = { table: "sales.calendar", column: "date", grain: "month" };
+    const months = await call(people.owner.session, "POST", "query", { dimensions: [date], values: [revenue], filters: [], measures: definition.measures, sort: "category", limit: 1000, source: BUILT_IN });
+    const period = months.json.rows.at(-1)[0] as string;
+    const added = await call(people.admin.session, "POST", "row-rules", { ...rule, userId: people.reader.id });
+    const { status, json } = await call(people.reader.session, "POST", "explain", { value: revenue, field: date, period, filters: [], measures: definition.measures, source: BUILT_IN });
+    await call(people.admin.session, "DELETE", "row-rules/[id]", undefined, added.json.id);
+    const [hand] = await dataSql()`
+      select sum(i.quantity * i.unit_price * (1 - i.discount))::float8 as revenue from sales.order_items i
+      join sales.orders o on o.id = i.order_id join sales.customers c on c.id = o.customer_id
+      join sales.regions r on r.id = c.region_id where r.region = 'West' and date_trunc('month', o.order_date) = ${period}::date`;
+    expect(status).toBe(200);
+    expect(json.current).toBeCloseTo(Number(hand!.revenue), 2);
+    expect(json.drivers.map((driver: { field: { column: string } }) => driver.field.column)).not.toContain("region");
   });
 });
 

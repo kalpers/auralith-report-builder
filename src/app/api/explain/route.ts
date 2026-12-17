@@ -9,9 +9,9 @@ export const POST = (request: Request) =>
   signedInWithBody(request, explainSchema, async ({ source, ...input }, person) => {
     if ("dataSourceId" in source) {
       if (!canBuild(person)) throw new HttpError(403, "Your account can only open reports that are shared with it.");
-      return explain(source.dataSourceId, input);
+      return explain(person, source.dataSourceId, input);
     }
     const { definition, dataSourceId } = await getReport(person, source.reportId);
     const { filters, measures, fields } = limitToReport(definition, source, { dimensions: [input.field], values: [input.value], filters: input.filters });
-    return explain(dataSourceId, { ...input, filters, measures }, fields);
+    return explain(person, dataSourceId, { ...input, filters, measures }, fields);
   });
