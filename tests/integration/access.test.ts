@@ -212,9 +212,9 @@ describe("what a viewer can read", () => {
 
     const body = { dimensions: tickets.category, values: tickets.values, filters: [], measures: [], sort: "category", limit: 10 };
     const mine = await ask({ ...body, source: { reportId: json.id, pageId: "one", visualId: "tickets" } });
-    const hand = await (await openSource(added.json.id))`select priority, count(*)::int as n from support.tickets group by 1 order by 1`;
+    const hand = await (await openSource(added.json.id)).read("select priority, count(*)::int from support.tickets group by 1 order by 1");
     expect(mine.status).toBe(200);
-    expect(mine.json.rows.map(([name, n]: unknown[]) => [name, Number(n)])).toEqual(hand.map((row) => [row.priority, row.n]));
+    expect(mine.json.rows.map(([name, n]: unknown[]) => [name, Number(n)])).toEqual(hand);
     expect(mine.json).toMatchObject({ sql: "", params: [] });
     expect((await ask({ ...body, source: { dataSourceId: added.json.id } })).status).toBe(403);
 

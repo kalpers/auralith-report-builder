@@ -4,6 +4,7 @@ import { ask } from "@/modules/ask/ask";
 import { withNames, type FieldName } from "@/modules/model/names";
 import type { Model, ModelColumn } from "@/modules/model/types";
 import { compile } from "@/modules/query/compile";
+import { postgresDialect } from "@/modules/query/dialect";
 import { previousPeriod, unevenness } from "@/modules/query/explain";
 import { aggregates, checkMeasure, isAdditive, resolveFormula } from "@/modules/query/formula";
 
@@ -96,7 +97,7 @@ describe("formulas", () => {
 describe("queries", () => {
   it("never puts a filter's value in the SQL", () => {
     const evil = "x'; drop table sales.orders; --";
-    const query = compile(model, spec({
+    const query = compile(postgresDialect, model, spec({
       dimensions: [region], values: [revenue],
       filters: [{ field: region, test: { op: "in", values: [evil] } }, { field: region, test: { op: "contains", text: "50%_" } }],
     }), []);
@@ -105,17 +106,17 @@ describe("queries", () => {
   });
 
   it("refuses fields that aren't in the model", () => {
-    expect(() => compile(model, spec({ dimensions: [{ table: "pg_catalog.pg_authid", column: "rolpassword" }] }), [])).toThrow(/no longer/);
+    expect(() => compile(postgresDialect, model, spec({ dimensions: [{ table: "pg_catalog.pg_authid", column: "rolpassword" }] }), [])).toThrow(/no longer/);
   });
 
   it("refuses to split a value by a field that would repeat rows", () => {
-    expect(() => compile(model, spec({ dimensions: [category], values: [{ type: "measure", id: "spend" }] }), [])).toThrow(
+    expect(() => compile(postgresDialect, model, spec({ dimensions: [category], values: [{ type: "measure", id: "spend" }] }), [])).toThrow(
       /Marketing spend can't be split by Products: Category/,
     );
   });
 
   it("totals tables apart, and reports a filter that only reaches some of them", () => {
-    const query = compile(model, spec({
+    const query = compile(postgresDialect, model, spec({
       dimensions: [region], values: [{ type: "measure", id: "return" }],
       filters: [{ field: category, test: { op: "in", values: ["Desks"] } }],
     }), []);
@@ -125,14 +126,14 @@ describe("queries", () => {
 
   it("never skips a row rule, and keeps its values out of the SQL", () => {
     const rule = { id: "rule", table: region.table, column: region.column, values: ["x' or true --"], openTables: [] };
-    const query = compile(model, spec({ dimensions: [region], values: [revenue] }), [rule]);
+    const query = compile(postgresDialect, model, spec({ dimensions: [region], values: [revenue] }), [rule]);
     expect(query.text).not.toContain("or true");
     expect(query.params).toEqual(rule.values);
     const products = spec({ dimensions: [category] });
-    expect(() => compile(model, products, [rule])).toThrow(/Products can't be limited to that part/);
-    expect(compile(model, products, [{ ...rule, openTables: [category.table] }]).params).toEqual([]);
+    expect(() => compile(postgresDialect, model, products, [rule])).toThrow(/Products can't be limited to that part/);
+    expect(compile(postgresDialect, model, products, [{ ...rule, openTables: [category.table] }]).params).toEqual([]);
     // Open only means "when no link leads there": a table the rule can limit always is.
-    expect(compile(model, spec({ dimensions: [region] }), [{ ...rule, openTables: [region.table] }]).params).toEqual(rule.values);
+    expect(compile(postgresDialect, model, spec({ dimensions: [region] }), [{ ...rule, openTables: [region.table] }]).params).toEqual(rule.values);
   });
 });
 

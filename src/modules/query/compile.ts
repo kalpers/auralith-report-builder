@@ -1,7 +1,8 @@
 import type { RowRule } from "@/modules/model/row-rules";
 import { findBase, findColumn, findTable, reachableFrom, type Model, type ModelColumn, type Relationship } from "@/modules/model/types";
-import type { Dimension, Filter, Grain, QuerySpec, Value } from "@/modules/reports/definition";
+import type { Dimension, Filter, QuerySpec, Value } from "@/modules/reports/definition";
 
+import type { Dialect } from "./dialect";
 import {
   aggregates, baseTable, isAdditive, ReportError, resolveFormula,
   type Aggregate, type Expression, type RowExpression,
@@ -18,18 +19,6 @@ export type CompiledQuery = {
   checks: { text: string; problem: string }[];
 };
 
-const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
-
-const GRAIN_SQL: Record<Grain, (column: string) => string> = {
-  year: (c) => `to_char(date_trunc('year', ${c}), 'YYYY-MM-DD')`,
-  quarter: (c) => `to_char(date_trunc('quarter', ${c}), 'YYYY-MM-DD')`,
-  month: (c) => `to_char(date_trunc('month', ${c}), 'YYYY-MM-DD')`,
-  week: (c) => `to_char(date_trunc('week', ${c}), 'YYYY-MM-DD')`,
-  day: (c) => `to_char(${c}, 'YYYY-MM-DD')`,
-  weekday: (c) => `extract(isodow from ${c})::int::text`,
-  month_name: (c) => `extract(month from ${c})::int::text`,
-};
-
 function columnOf(model: Model, field: Dimension): ModelColumn {
   const column = findColumn(model, field.table, field.column);
   if (!column) throw new ReportError(`The field ${field.table}.${field.column} is no longer in the database.`);
@@ -40,26 +29,26 @@ function fieldName(model: Model, field: Dimension) {
   return `${findTable(model, field.table)?.label ?? field.table}: ${columnOf(model, field).label}`;
 }
 
-function tableSql(model: Model, key: string) {
+function tableSql({ quote }: Dialect, model: Model, key: string) {
   const table = findTable(model, key);
   if (!table) throw new ReportError(`The table ${key} is no longer in the database.`);
   return `${quote(table.schema)}.${quote(table.name)}`;
 }
 
-const joinedOn = (edge: Relationship, from: string, to: string) =>
+const joinedOn = ({ quote }: Dialect, edge: Relationship, from: string, to: string) =>
   edge.columns.map(([ours, theirs]) => `${to}.${quote(theirs)} = ${from}.${quote(ours)}`).join(" and ");
 
 /** Finds a value that occurs more than once on the "one" side of a link. Blanks never match, so they may repeat. */
-export function repeatedSql(model: Model, { to, columns }: Relationship) {
-  const names = columns.map(([, name]) => quote(name));
+export function repeatedSql(dialect: Dialect, model: Model, { to, columns }: Relationship) {
+  const names = columns.map(([, name]) => dialect.quote(name));
   const filled = names.map((name) => `${name} is not null`).join(" and ");
-  return `select 1 from ${tableSql(model, to)} where ${filled} group by ${names.join(", ")} having count(*) > 1 limit 1`;
+  return dialect.first(1, "1", `from ${tableSql(dialect, model, to)}\nwhere ${filled}\ngroup by ${names.join(", ")}\nhaving count(*) > 1`);
 }
 
-/** Counts the rows on the "many" side of a link, and those that find their match. */
-export const matchesSql = (model: Model, edge: Relationship) =>
-  `select count(*)::float8 as total, count(t1.${quote(edge.columns[0]![1])})::float8 as matched
-from ${tableSql(model, edge.from)} t0 left join ${tableSql(model, edge.to)} t1 on ${joinedOn(edge, "t0", "t1")}`;
+/** Counts the rows on the "many" side of a link, and then those that find their match. */
+export const matchesSql = (dialect: Dialect, model: Model, edge: Relationship) =>
+  `select ${dialect.float("count(*)")} as total, ${dialect.float(`count(t1.${dialect.quote(edge.columns[0]![1])})`)} as matched
+from ${tableSql(dialect, model, edge.from)} t0 left join ${tableSql(dialect, model, edge.to)} t1 on ${joinedOn(dialect, edge, "t0", "t1")}`;
 
 function repeatedProblem(model: Model, { from, to, columns }: Relationship) {
   const label = (table: string) => findTable(model, table)?.label ?? table;
@@ -72,9 +61,9 @@ const closedProblem = (model: Model, table: string) =>
   `Your account may only see part of this data, and ${findTable(model, table)?.label ?? table} can't be limited to that part. An administrator can open it to you.`;
 
 /** Every dimension is sent as text, so the browser can send the same text back as an exact filter. */
-function dimensionSql(model: Model, field: Dimension, alias: string) {
-  const source = `${alias}.${quote(field.column)}`;
-  return columnOf(model, field).type === "date" ? GRAIN_SQL[field.grain ?? "day"](source) : `${source}::text`;
+function dimensionSql(dialect: Dialect, model: Model, field: Dimension, alias: string) {
+  const source = `${alias}.${dialect.quote(field.column)}`;
+  return columnOf(model, field).type === "date" ? dialect.grain[field.grain ?? "day"](source) : dialect.text(source);
 }
 
 export function valueExpression(model: Model, spec: Pick<QuerySpec, "measures">, value: Value): Expression {
@@ -101,10 +90,10 @@ export function valueExpression(model: Model, spec: Pick<QuerySpec, "measures">,
  * `rules` limit the person who asks. Unlike a filter, a rule is never skipped: a table it can't limit is
  * refused, unless an administrator opened it.
  */
-export function compile(model: Model, spec: QuerySpec, rules: RowRule[]): CompiledQuery {
+export function compile(dialect: Dialect, model: Model, spec: QuerySpec, rules: RowRule[]): CompiledQuery {
   if (!spec.dimensions.length && !spec.values.length) throw new ReportError("Add a field to see data.");
   const params: string[] = [];
-  const bind = (value: string, type: string) => `$${params.push(value)}::${type}`;
+  const bind: Bind = (value, type) => dialect.parameter(params.push(value), type);
   const skipped = new Set<string>();
   const checks = new Map<string, CompiledQuery["checks"][number]>();
 
@@ -127,9 +116,9 @@ export function compile(model: Model, spec: QuerySpec, rules: RowRule[]): Compil
       for (const edge of reach.get(table)!) {
         if (aliases.has(edge.to)) continue;
         const alias = `t${aliases.size}`;
-        joins.push(`left join ${tableSql(model, edge.to)} ${alias} on ${joinedOn(edge, aliases.get(edge.from)!, alias)}`);
+        joins.push(`left join ${tableSql(dialect, model, edge.to)} ${alias} on ${joinedOn(dialect, edge, aliases.get(edge.from)!, alias)}`);
         aliases.set(edge.to, alias);
-        if (edge.link && !edge.link.unique) checks.set(edge.link.id, { text: repeatedSql(model, edge), problem: repeatedProblem(model, edge) });
+        if (edge.link && !edge.link.unique) checks.set(edge.link.id, { text: repeatedSql(dialect, model, edge), problem: repeatedProblem(model, edge) });
       }
       return aliases.get(table)!;
     };
@@ -138,42 +127,43 @@ export function compile(model: Model, spec: QuerySpec, rules: RowRule[]): Compil
         case "number":
           return node.value;
         case "column":
-          return `${aliasOf(node.table)}.${quote(node.column)}`;
+          return `${aliasOf(node.table)}.${dialect.quote(node.column)}`;
         case "negate":
           return `(- ${rowSql(node.value)})`;
         case "binary":
-          return binarySql(node.op, rowSql(node.left), rowSql(node.right));
+          return binarySql(dialect, node.op, rowSql(node.left), rowSql(node.right));
       }
     };
 
-    const select = spec.dimensions.map((field, i) => {
+    const split = spec.dimensions.map((field) => {
       if (!reach.has(field.table)) {
         const what = findTable(model, base)?.label ?? base;
         throw new ReportError(
           `${what} can't be split by ${fieldName(model, field)}, because no link leads from one to the other.`,
         );
       }
-      return `${dimensionSql(model, field, aliasOf(field.table))} as d${i}`;
+      return dimensionSql(dialect, model, field, aliasOf(field.table));
     });
+    const select = split.map((sql, i) => `${sql} as d${i}`);
     for (const leaf of all) {
-      const sql = leaf.base === base ? aggregateSql(leaf.aggregate, rowSql) : "null::numeric";
+      const sql = leaf.base === base ? aggregateSql(dialect, leaf.aggregate, rowSql) : dialect.number("null");
       select.push(`${sql} as ${leaf.name}`);
     }
     const where: string[] = [];
     for (const { table, column, values, openTables } of rules) {
-      if (reach.has(table)) where.push(filterSql(model, { field: { table, column }, test: { op: "in", values } }, aliasOf(table), bind));
+      if (reach.has(table)) where.push(filterSql(dialect, model, { field: { table, column }, test: { op: "in", values } }, aliasOf(table), bind));
       else if (!openTables.includes(base)) throw new ReportError(closedProblem(model, base));
     }
     for (const filter of spec.filters) {
-      if (reach.has(filter.field.table)) where.push(filterSql(model, filter, aliasOf(filter.field.table), bind));
+      if (reach.has(filter.field.table)) where.push(filterSql(dialect, model, filter, aliasOf(filter.field.table), bind));
       else skipped.add(fieldName(model, filter.field));
     }
     return [
       `select ${select.join(",\n       ")}`,
-      `from ${tableSql(model, base)} t0`,
+      `from ${tableSql(dialect, model, base)} t0`,
       ...joins,
       ...(where.length ? [`where ${where.join("\n  and ")}`] : []),
-      ...(spec.dimensions.length ? [`group by ${spec.dimensions.map((_, i) => i + 1).join(", ")}`] : []),
+      ...(split.length ? [`group by ${dialect.groupBy(split)}`] : []),
     ].join("\n");
   });
 
@@ -183,26 +173,24 @@ export function compile(model: Model, spec: QuerySpec, rules: RowRule[]): Compil
     const { name } = leaves.get(JSON.stringify(aggregate))!;
     return several ? `max(${name})` : name;
   };
-  const measures = expressions.map((expression, i) => `(${expressionSql(expression, leafName)})::float8 as m${i}`);
+  const measures = expressions.map((expression, i) => `${dialect.float(`(${expressionSql(dialect, expression, leafName)})`)} as m${i}`);
 
   const order: string[] = [];
   if (spec.sort !== "category" && measures.length) {
-    order.push(`m0 ${spec.sort === "value_desc" ? "desc" : "asc"} nulls last`);
+    order.push(dialect.order("m0", spec.sort === "value_desc" ? "desc" : "asc"));
   }
   spec.dimensions.forEach((field, i) => {
     const { type } = columnOf(model, field);
     const numbered = type === "date" && (field.grain === "weekday" || field.grain === "month_name");
-    order.push(`${type === "number" || numbered ? `d${i}::numeric` : `d${i}`} nulls last`);
+    order.push(dialect.order(type === "number" || numbered ? dialect.number(`d${i}`) : `d${i}`));
   });
 
-  const text = [
-    `with parts as (\n${parts.join("\nunion all\n")}\n)`,
-    `select ${[...dimensions, ...measures].join(", ")}`,
+  const rest = [
     "from parts",
     ...(several && dimensions.length ? [`group by ${dimensions.join(", ")}`] : []),
     ...(order.length ? [`order by ${order.join(", ")}`] : []),
-    `limit ${Math.trunc(spec.limit) + 1}`,
   ].join("\n");
+  const text = `with parts as (\n${parts.join("\nunion all\n")}\n)\n${dialect.first(Math.trunc(spec.limit) + 1, [...dimensions, ...measures].join(", "), rest)}`;
   return { text, params, additive: expressions.map(isAdditive), skippedFilters: [...skipped], checks: [...checks.values()] };
 }
 
@@ -215,20 +203,20 @@ function listBase(model: Model, dimensions: Dimension[]): string {
   return base;
 }
 
-const binarySql = (op: string, left: string, right: string) =>
-  op === "/" ? `(${left} / nullif(${right}, 0)::numeric)` : `(${left} ${op} ${right})`;
+const binarySql = (dialect: Dialect, op: string, left: string, right: string) =>
+  op === "/" ? `(${left} / ${dialect.number(`nullif(${right}, 0)`)})` : `(${left} ${op} ${right})`;
 
-function aggregateSql({ fn, argument }: Aggregate, rowSql: (node: RowExpression) => string) {
-  if (argument.kind === "column" && argument.column === "*") return "count(*)::numeric";
+function aggregateSql({ number }: Dialect, { fn, argument }: Aggregate, rowSql: (node: RowExpression) => string) {
+  if (argument.kind === "column" && argument.column === "*") return number("count(*)");
   const inner = rowSql(argument);
-  return fn === "count_distinct" ? `count(distinct ${inner})::numeric` : `${fn}(${inner})::numeric`;
+  return number(fn === "count_distinct" ? `count(distinct ${inner})` : `${fn}(${inner})`);
 }
 
-function expressionSql(expression: Expression, leafName: (aggregate: Aggregate) => string): string {
+function expressionSql(dialect: Dialect, expression: Expression, leafName: (aggregate: Aggregate) => string): string {
   const inner = (node: Expression): string => {
     switch (node.kind) {
       case "number":
-        return `${node.value}::numeric`;
+        return dialect.number(node.value);
       case "aggregate": {
         // In a calculation, no matching rows count as 0. On its own, the value stays blank.
         const zero = node.fn === "sum" || node.fn === "count" || node.fn === "count_distinct";
@@ -237,22 +225,25 @@ function expressionSql(expression: Expression, leafName: (aggregate: Aggregate) 
       case "negate":
         return `(- ${inner(node.value)})`;
       case "binary":
-        return binarySql(node.op, inner(node.left), inner(node.right));
+        return binarySql(dialect, node.op, inner(node.left), inner(node.right));
     }
   };
   return expression.kind === "aggregate" ? leafName(expression) : inner(expression);
 }
 
+type Bind = (value: string, type: "text" | "number" | "date") => string;
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
 function filterSql(
+  dialect: Dialect,
   model: Model,
   { field, test }: Filter,
   alias: string,
-  bind: (value: string, type: string) => string,
+  bind: Bind,
 ) {
-  const source = `${alias}.${quote(field.column)}`;
+  const source = `${alias}.${dialect.quote(field.column)}`;
   const { type } = columnOf(model, field);
   switch (test.op) {
     case "in":
@@ -260,12 +251,12 @@ function filterSql(
       const values = test.values.filter((value) => value !== null);
       const tests: string[] = [];
       if (values.length) {
-        tests.push(`${dimensionSql(model, field, alias)} in (${values.map((value) => bind(value, "text")).join(", ")})`);
+        tests.push(`${dimensionSql(dialect, model, field, alias)} in (${values.map((value) => bind(value, "text")).join(", ")})`);
       }
       if (test.values.includes(null)) tests.push(`${source} is null`);
-      const matches = tests.length ? `(${tests.join(" or ")})` : "false";
+      const matches = tests.length ? `(${tests.join(" or ")})` : dialect.never;
       // A blank makes SQL's IN unknown, so "is not true" keeps blanks unless they are left out by name.
-      return test.op === "in" ? matches : `${matches} is not true`;
+      return test.op === "in" ? matches : dialect.isNotTrue(matches);
     }
     case "range": {
       if (type !== "date" && type !== "number") {
@@ -280,14 +271,14 @@ function filterSql(
       if (type === "date") {
         if (test.min !== undefined) tests.push(`${source} >= ${bind(test.min, "date")}`);
         // The last day counts in full, also for columns with a time.
-        if (test.max !== undefined) tests.push(`${source} < ${bind(test.max, "date")} + 1`);
+        if (test.max !== undefined) tests.push(`${source} < ${dialect.dayAfter(bind(test.max, "date"))}`);
       } else {
-        if (test.min !== undefined) tests.push(`${source} >= ${bind(test.min, "numeric")}`);
-        if (test.max !== undefined) tests.push(`${source} <= ${bind(test.max, "numeric")}`);
+        if (test.min !== undefined) tests.push(`${source} >= ${bind(test.min, "number")}`);
+        if (test.max !== undefined) tests.push(`${source} <= ${bind(test.max, "number")}`);
       }
-      return tests.length ? `(${tests.join(" and ")})` : "true";
+      return tests.length ? `(${tests.join(" and ")})` : dialect.always;
     }
     case "contains":
-      return `${source}::text ilike ${bind(`%${test.text.replace(/[\\%_]/g, "\\$&")}%`, "text")}`;
+      return dialect.contains(source, test.text, (pattern) => bind(pattern, "text"));
   }
 }

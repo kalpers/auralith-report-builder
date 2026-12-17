@@ -4,11 +4,12 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { env } from "@/config/env";
-import { appDb, closeConnections, dataSql } from "@/db";
+import { appDb, builtInData, closeConnections } from "@/db";
 import { dataSources, users } from "@/db/schema";
 import { getModel, runQuery } from "@/modules/query/run";
 import type { QuerySpec } from "@/modules/reports/definition";
 import { createReport, deleteReport, getReport } from "@/modules/reports/store";
+import type { Database } from "@/modules/sources/engines/database";
 import { dataSourceSchema, type DataSourceInput } from "@/modules/sources/rules";
 import { addSource, changeSource, listSources, openSource, removeSource, sourceChoices } from "@/modules/sources/sources";
 
@@ -34,7 +35,7 @@ const spec: QuerySpec = {
 };
 const BY_HAND = `select r.region, sum(s.amount)::float8 as amount from sales.marketing_spend s join sales.regions r on r.id = s.region_id group by 1 order by 1`;
 const rowsOf = async (id: string | null) => (await runQuery(anyone, id, spec)).rows.map(([region, amount]) => [region, Number(amount)]);
-const byHand = async (sql: postgres.Sql) => (await sql.unsafe<{ region: string; amount: number }[]>(BY_HAND)).map((row) => [row.region, row.amount]);
+const byHand = (database: Database) => database.read(BY_HAND);
 
 async function onServer(database: string, work: (sql: postgres.Sql) => Promise<unknown>) {
   const sql = postgres(testDatabaseUrl(admin.href, database), { max: 1, onnotice: () => {} });
@@ -66,7 +67,7 @@ afterAll(async () => {
 
 describe("reports on two databases", () => {
   it("each get their own numbers, also when they are asked together", async () => {
-    const hand = { twin: await byHand(await openSource(twin)), sample: await byHand(dataSql()) };
+    const hand = { twin: await byHand(await openSource(twin)), sample: await byHand(builtInData()) };
     expect(hand.twin).toEqual([["Moon", 7], ["North", 15.5]]);
     const asked = await Promise.all(Array.from({ length: 20 }, (_, i) => rowsOf(i % 2 ? twin : null)));
     asked.forEach((rows, i) => {
@@ -103,7 +104,7 @@ describe("the connection", () => {
   it("is read only, even for a user that could write", async () => {
     const { id, warning } = await addSource({ ...login, ...asAdmin, name: "Too much" }, by);
     expect(warning).toContain("can also change data");
-    await expect((await openSource(id)).unsafe("delete from sales.marketing_spend")).rejects.toThrow("read-only");
+    await expect((await openSource(id)).read("delete from sales.marketing_spend")).rejects.toThrow("read-only");
     await removeSource(id, by);
     await expect(openSource(id)).rejects.toThrow("was removed");
   });

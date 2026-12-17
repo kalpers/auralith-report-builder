@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
 
 import { asc, count, eq } from "drizzle-orm";
-import type { Sql } from "postgres";
 
 import { env } from "@/config/env";
-import { appDb, closeDataPool, connectToData, dataPool, dataSql, type DataAddress } from "@/db";
+import { appDb, builtInData, closeDataPool, connectToData, dataPool } from "@/db";
 import { dataSources, reports } from "@/db/schema";
 import { HttpError } from "@/http/errors";
 import { record, type Actor } from "@/modules/audit/log";
-import { introspect } from "@/modules/model/introspect";
 import { ReportError } from "@/modules/query/formula";
 
+import type { DataAddress, Database, Refusal } from "./engines/database";
 import type { DataSourceInput, TlsMode } from "./rules";
 import { seal, unseal } from "./secret-box";
 
@@ -61,8 +60,8 @@ function passwordOf(row: Row): string {
 }
 
 /** A read-only connection to a database people report on. Empty: the one in .env. */
-export async function openSource(id: string | null): Promise<Sql> {
-  if (id === null) return dataSql();
+export async function openSource(id: string | null): Promise<Database> {
+  if (id === null) return builtInData();
   // Read each time, so a change counts at once, also when another copy of the app made it.
   const row = await findSource(id);
   return dataPool(id, row.updatedAt.toISOString(), () => addressOf({ ...row, password: passwordOf(row) }));
@@ -87,12 +86,12 @@ export async function listSources() {
 export type ListedSource = Awaited<ReturnType<typeof listSources>>[number];
 
 /** Why a connection failed, in words that help someone fix it. Other errors stay as they are. */
-function explained(error: unknown, { host, port, database, tls }: Login): unknown {
+function explained(error: unknown, refusal: Refusal | undefined, { host, port, database, tls }: Login): unknown {
+  if (refusal === "wrong-login") return new ReportError("The server refused this user name and password.");
+  if (refusal === "no-database") return new ReportError(`The server has no database called "${database}".`);
+  if (refusal === "not-allowed") return new ReportError(`This user isn't allowed to open the database "${database}".`);
+  if (refusal === "too-many-connections") return new ReportError("The server has too many connections open. Try again in a moment.");
   const { code = "" } = error as { code?: string };
-  if (/^28/.test(code)) return new ReportError("The server refused this user name and password.");
-  if (code === "3D000") return new ReportError(`The server has no database called "${database}".`);
-  if (code === "42501") return new ReportError(`This user isn't allowed to open the database "${database}".`);
-  if (code === "53300") return new ReportError("The server has too many connections open. Try again in a moment.");
   if (/CERT|SELF_SIGNED|UNABLE_TO_(VERIFY|GET)/.test(code)) {
     return new ReportError("The server's certificate can't be checked: it is self-signed, out of date or made for another address.");
   }
@@ -106,25 +105,19 @@ function explained(error: unknown, { host, port, database, tls }: Login): unknow
 
 /** Tries a connection before it is saved. Returns what the administrator should know about it. */
 async function check(login: Login): Promise<{ tables: number; warning?: string }> {
-  const sql = connectToData(addressOf(login), 1);
+  const database = connectToData(addressOf(login), 1);
   try {
-    const [found] = await sql<{ accounts: boolean; writes: boolean }[]>`
-      select to_regclass('public.account_links') is not null and to_regclass('public.sign_in_failures') is not null as accounts,
-        exists (
-          select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-          where c.relkind in ('r', 'p') and n.nspname !~ '^pg_' and n.nspname <> 'information_schema'
-            and has_schema_privilege(n.oid, 'USAGE') and has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')
-        ) as writes`;
+    const { accounts, writes } = await database.risks();
     // Builders can read everything in a database they report on, and here that would be password hashes.
-    if (found!.accounts) throw new ReportError("This is where Auralith keeps its accounts and reports, so it can't be reported on.");
-    const { tables } = (await introspect(sql)).model;
+    if (accounts) throw new ReportError("This is where Auralith keeps its accounts and reports, so it can't be reported on.");
+    const { tables } = (await database.catalog()).model;
     if (!tables.length) throw new ReportError(`This user can't read any tables in "${login.database}". Give it SELECT on the tables to report on.`);
     const warning = "This user can also change data. Auralith only reads, but a user that can only read is safer.";
-    return { tables: tables.length, ...(found!.writes && { warning }) };
+    return { tables: tables.length, ...(writes && { warning }) };
   } catch (error) {
-    throw explained(error, login);
+    throw explained(error, database.refusal(error), login);
   } finally {
-    await sql.end({ timeout: 1 });
+    await database.close(1);
   }
 }
 

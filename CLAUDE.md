@@ -5,8 +5,9 @@ Self-hosted drag-and-drop report builder for PostgreSQL. Read `README.md` first:
 ## Rules
 - Wrong numbers are the worst bug here. A change to `src/modules/query` needs an integration test that compares with SQL written by hand.
 - Names in SQL come only from the model, through `quote()`. Values are always parameters.
+- What differs between kinds of databases goes in `query/dialect.ts` (the SQL) or `sources/engines` (connections, reading the tables, error codes). Nothing else may depend on PostgreSQL, except report storage.
 - Problems a person can fix throw `ReportError`, with a message in plain words. It is shown to them as written.
-- `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `introspect.ts` and `store.ts`.
+- `src/modules/{model,query/formula,query/compile,reports,ask,accounts/roles}` also run in the browser: no database or Node imports there, except `store.ts`. The same goes for `query/dialect.ts`.
 - Log unexpected errors through `logError()`, never `console.error(error)`: database errors carry the values people typed or stored.
 - Reach a report's database only through `openSource()`, and never leave the `source` out of a query: two databases can have the same table names.
 - Whatever runs compiled SQL must first run its `checks`, in the same snapshot: the values an added link relies on may have started to repeat.

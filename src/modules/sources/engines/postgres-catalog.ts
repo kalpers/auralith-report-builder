@@ -1,7 +1,9 @@
 import type { Sql } from "postgres";
 
-import type { Catalog } from "./links";
-import { humanize, type ColumnType, type ModelTable, type Relationship } from "./types";
+import type { Catalog } from "@/modules/model/links";
+import { humanize, type ColumnType, type ModelTable, type Relationship } from "@/modules/model/types";
+
+const ALIKE = { int2: "number", int4: "number", int8: "number", numeric: "number", text: "text", varchar: "text" };
 
 function columnType(category: string, type: string): ColumnType {
   if (type === "date" || type === "timestamp" || type === "timestamptz") return "date";
@@ -12,7 +14,7 @@ function columnType(category: string, type: string): ColumnType {
 }
 
 /** Reads the database's own catalog: tables, views, columns, foreign keys, and what is sure to be unique. */
-export async function introspect(sql: Sql): Promise<Catalog> {
+export async function readCatalog(sql: Sql): Promise<Catalog> {
   const [columns, keys, indexes] = await Promise.all([
     sql<{ schema: string; table: string; column: string; type: string; category: string; collation: string | null }[]>`
       select n.nspname as schema, c.relname as table, a.attname as column,
@@ -91,5 +93,5 @@ export async function introspect(sql: Sql): Promise<Catalog> {
       columns: key.from_columns.map((column, i) => [column, key.to_columns![i]!]),
     });
   }
-  return { model: { tables: [...tables.values()], relationships }, types, unique: indexes };
+  return { model: { tables: [...tables.values()], relationships }, types, alike: ALIKE, unique: indexes };
 }

@@ -161,8 +161,9 @@ Browser (designer) --> Next.js --> auralith_reports   accounts, and reports as v
 
 | Folder | Holds |
 |---|---|
-| `src/modules/model` | Reads tables, columns and foreign keys from the PostgreSQL catalog, and adds your own links and names |
+| `src/modules/model` | The tables, columns and links of a database, with your own links and names added |
 | `src/modules/query` | Formula parser, SQL compiler, query runner, change explainer |
+| `src/modules/sources/engines` | Connects to PostgreSQL and reads its tables, columns and foreign keys. Other kinds of databases go here too. |
 | `src/modules/reports` | The report format, and the rules for adding fields and picking charts |
 | `src/modules/accounts` | Roles and access rules, sign-in, people |
 | `src/modules/audit` | The activity log: who did what |

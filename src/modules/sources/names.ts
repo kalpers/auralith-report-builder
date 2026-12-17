@@ -4,7 +4,6 @@ import { appDb } from "@/db";
 import { fieldNames } from "@/db/schema";
 import { record, type Actor } from "@/modules/audit/log";
 import { listed } from "@/modules/audit/words";
-import { introspect } from "@/modules/model/introspect";
 import { mergeNames, nameProblem, withNames, type FieldName } from "@/modules/model/names";
 import { findColumn, findTable, humanize, type Model, type ModelTable } from "@/modules/model/types";
 import { ReportError } from "@/modules/query/formula";
@@ -31,7 +30,7 @@ const asWords = ({ table, column, label, hidden }: FieldName) =>
 
 /** Saves changed names and leaves the others alone. Returns the tables as people see them now. */
 export async function saveNames({ dataSourceId, fields }: FieldNamesInput, by: Actor): Promise<{ tables: ModelTable[] }> {
-  const [{ model }, saved] = await Promise.all([introspect(await openSource(dataSourceId)), listNames(dataSourceId)]);
+  const [{ model }, saved] = await Promise.all([(await openSource(dataSourceId)).catalog(), listNames(dataSourceId)]);
   const changes = mergeNames(fields).map((item) => tidy(model, item));
   const named = withNames(model, mergeNames(saved, changes));
   const problem = nameProblem(named, changes);
