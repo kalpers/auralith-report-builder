@@ -195,7 +195,7 @@ describe("what a viewer can read", () => {
   });
 
   it("gets the data of the report's own database, without learning which one that is", async () => {
-    const reader = new URL(env().DATA_DATABASE_URL);
+    const reader = new URL(env().DATA_DATABASE_URL!);
     const added = await call(people.admin.session, "POST", "data-sources", {
       engine: "postgres", name: "Help desk", host: reader.hostname, port: reader.port, database: "sample_support", tls: "off",
       username: decodeURIComponent(reader.username), password: decodeURIComponent(reader.password),

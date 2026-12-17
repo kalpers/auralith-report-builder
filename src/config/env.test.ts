@@ -17,6 +17,10 @@ describe("reaching the databases from a container", () => {
     expect(reachedAt("postgres:5432", { APP_DATABASE_URL: APP, DATA_DATABASE_URL: own }).DATA_DATABASE_URL).toBe(own);
   });
 
+  it("works without a database to report on", () => {
+    expect(reachedAt("postgres:5432", { APP_DATABASE_URL: APP })).toEqual({ APP_DATABASE_URL: "postgres://auralith:p%40ss@postgres:5432/auralith_reports" });
+  });
+
   it("tells two servers on this computer apart by their port", () => {
     const own = "postgres://reader:x@127.0.0.1:5432/shop";
     expect(reachedAt("postgres:5432", { APP_DATABASE_URL: APP, DATA_DATABASE_URL: own }).DATA_DATABASE_URL).toBe(own);

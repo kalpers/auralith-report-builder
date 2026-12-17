@@ -21,7 +21,7 @@ const by = { name: "Ada", email: "ada@example.test" };
 
 /** A database with the same table names as the sample, and other numbers. Any mix-up shows at once. */
 const TWIN = "auralith_twin_test";
-const reader = new URL(env().DATA_DATABASE_URL);
+const reader = new URL(env().DATA_DATABASE_URL!);
 const admin = new URL(env().APP_DATABASE_URL);
 const login: DataSourceInput = {
   engine: "postgres", name: "Twin", host: reader.hostname, port: Number(reader.port), database: TWIN, tls: "off",
@@ -67,7 +67,7 @@ afterAll(async () => {
 
 describe("reports on two databases", () => {
   it("each get their own numbers, also when they are asked together", async () => {
-    const hand = { twin: await byHand(await openSource(twin)), sample: await byHand(builtInData()) };
+    const hand = { twin: await byHand(await openSource(twin)), sample: await byHand(builtInData()!) };
     expect(hand.twin).toEqual([["Moon", 7], ["North", 15.5]]);
     const asked = await Promise.all(Array.from({ length: 20 }, (_, i) => rowsOf(i % 2 ? twin : null)));
     asked.forEach((rows, i) => {

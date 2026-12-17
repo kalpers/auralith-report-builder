@@ -10,8 +10,9 @@ import { openSqlServer } from "@/modules/sources/engines/sql-server";
 import * as schema from "./schema";
 
 function connect() {
+  const { DATA_DATABASE_URL } = env();
   const app = postgres(env().APP_DATABASE_URL, { max: 5, onnotice: () => {} });
-  return { app, db: drizzle(app, { schema }), data: openPostgresUrl(env().DATA_DATABASE_URL, 8) };
+  return { app, db: drizzle(app, { schema }), data: DATA_DATABASE_URL ? openPostgresUrl(DATA_DATABASE_URL, 8) : undefined };
 }
 
 /** Connects to a database that was added in the app. */
@@ -24,10 +25,10 @@ const store = globalThis as unknown as { auralithDb?: ReturnType<typeof connect>
 const pools = () => (store.auralithPools ??= new Map());
 
 export const appDb = () => (store.auralithDb ??= connect()).db;
-/** The database in .env. */
-export const builtInData = (): Database => (store.auralithDb ??= connect()).data;
+/** The database in .env, if it has one. */
+export const builtInData = (): Database | undefined => (store.auralithDb ??= connect()).data;
 /** The same, for tests that compare with SQL written by hand. */
-export const dataSql = () => (store.auralithDb ??= connect()).data.sql;
+export const dataSql = () => (store.auralithDb ??= connect()).data!.sql;
 
 /** The connections to an added database. A new `version` replaces them, once their queries are done. */
 export function dataPool(id: string, version: string, address: () => DataAddress): Database {
@@ -50,5 +51,5 @@ export async function closeConnections() {
   store.auralithDb = undefined;
   pools().clear();
   await Promise.all(added.map(({ database }) => database.close()));
-  if (open) await Promise.all([open.app.end(), open.data.close()]);
+  if (open) await Promise.all([open.app.end(), open.data?.close()]);
 }

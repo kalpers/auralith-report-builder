@@ -4,7 +4,8 @@ import { z } from "zod";
 const schema = z
   .object({
     APP_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
-    DATA_DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    /** A PostgreSQL database to report on. Empty: only the databases added in the app. */
+    DATA_DATABASE_URL: z.union([z.literal("").transform(() => undefined), z.url({ protocol: /^postgres(ql)?$/ })]).optional(),
     APP_BASE_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3300"),
     /** The file for unexpected errors. Empty: only the terminal. */
     ERROR_LOG: z.string().default("logs/errors.log"),
@@ -25,12 +26,12 @@ const schema = z
  * In Docker, the server that stores the reports has another address than the one in .env. The data
  * address changes with it only when it is on that same server: your own database stays where it is.
  */
-export function reachedAt(host: string, urls: { APP_DATABASE_URL: string; DATA_DATABASE_URL: string }) {
+export function reachedAt(host: string, urls: { APP_DATABASE_URL: string; DATA_DATABASE_URL?: string }) {
   const app = new URL(urls.APP_DATABASE_URL);
-  const data = new URL(urls.DATA_DATABASE_URL);
-  if (data.host === app.host) data.host = host;
+  const data = urls.DATA_DATABASE_URL ? new URL(urls.DATA_DATABASE_URL) : undefined;
+  if (data?.host === app.host) data.host = host;
   app.host = host;
-  return { APP_DATABASE_URL: app.href, DATA_DATABASE_URL: data.href };
+  return { APP_DATABASE_URL: app.href, DATA_DATABASE_URL: data?.href };
 }
 
 let cached: z.infer<typeof schema> | undefined;

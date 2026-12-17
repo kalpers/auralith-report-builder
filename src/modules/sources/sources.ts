@@ -18,8 +18,11 @@ type Login = Omit<DataSourceInput, "name" | "warehouse" | "role"> & Pick<DataAdd
 
 const SSL: Record<TlsMode, DataAddress["ssl"]> = { off: false, encrypt: "require", verify: "verify-full" };
 
-/** The name of the database in .env, which is always there. */
-export const builtInName = () => decodeURIComponent(new URL(env().DATA_DATABASE_URL).pathname.slice(1));
+/** The name of the database in .env, if it has one. */
+export function builtInName(): string | undefined {
+  const { DATA_DATABASE_URL: url } = env();
+  return url && decodeURIComponent(new URL(url).pathname.slice(1));
+}
 
 function key() {
   const { DATA_SOURCE_KEY } = env();
@@ -46,7 +49,7 @@ export async function findSource(id: string): Promise<Row> {
 
 /** What people call a database, for the activity log. Inside a transaction, give it that. */
 export async function sourceName(id: string | null, db: Pick<ReturnType<typeof appDb>, "select"> = appDb()): Promise<string> {
-  if (id === null) return builtInName();
+  if (id === null) return builtInName() ?? "the database in .env";
   const [row] = await db.select({ name: dataSources.name }).from(dataSources).where(eq(dataSources.id, id));
   return row?.name ?? "a removed database";
 }
@@ -61,7 +64,11 @@ function passwordOf(row: Row): string {
 
 /** A read-only connection to a database people report on. Empty: the one in .env. */
 export async function openSource(id: string | null): Promise<Database> {
-  if (id === null) return builtInData();
+  if (id === null) {
+    const database = builtInData();
+    if (!database) throw new ReportError("This needs the database that was set in .env, which is no longer there. An administrator can put DATA_DATABASE_URL back and restart the app.");
+    return database;
+  }
   // Read each time, so a change counts at once, also when another copy of the app made it.
   const row = await findSource(id);
   return dataPool(id, row.updatedAt.toISOString(), () => addressOf({ ...row, password: passwordOf(row) }));
@@ -70,7 +77,8 @@ export async function openSource(id: string | null): Promise<Database> {
 /** For builders, who choose where a new report gets its data. */
 export async function sourceChoices(): Promise<{ id: string | null; name: string }[]> {
   const rows = await appDb().select({ id: dataSources.id, name: dataSources.name }).from(dataSources).orderBy(asc(dataSources.name));
-  return [{ id: null, name: builtInName() }, ...rows];
+  const name = builtInName();
+  return name === undefined ? rows : [{ id: null, name }, ...rows];
 }
 
 /** For administrators. Never with the password. */
