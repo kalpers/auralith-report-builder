@@ -25,6 +25,8 @@ export async function drag(page: Page, from: Locator, to: Locator) {
   await page.mouse.move(...(await middle(from)));
   await page.mouse.down();
   await page.mouse.move(...(await middle(to)), { steps: 12 });
+  // On a busy computer the release can come before the page has seen the last move. The drop would then count where the mouse was before.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))));
   await page.mouse.up();
 }
 

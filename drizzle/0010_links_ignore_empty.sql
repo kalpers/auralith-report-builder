@@ -1,0 +1,1 @@
+ALTER TABLE "table_links" ADD COLUMN "ignore_empty" boolean DEFAULT false NOT NULL;

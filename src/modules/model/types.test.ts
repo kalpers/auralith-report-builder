@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { findBase, reachableFrom, type Model, type Relationship } from "./types";
 
 const edge = (from: string, to: string, added = false): Relationship => ({
-  from, to, columns: [["id", "id"]], ...(added && { link: { id: `${from}-${to}`, unique: true } }),
+  from, to, columns: [["id", "id"]], ...(added && { link: { id: `${from}-${to}`, unique: true, ignoreEmpty: false } }),
 });
 const modelOf = (...relationships: Relationship[]): Model => ({ tables: [], relationships });
 const path = (model: Model, from: string, to: string) => reachableFrom(model, from).get(to)?.map((step) => step.to);

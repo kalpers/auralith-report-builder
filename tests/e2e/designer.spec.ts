@@ -127,8 +127,14 @@ test("filters by a group where one match is enough", async ({ page }) => {
   await expect(rows).toHaveCount(3);
   // The second field changes nothing until something is chosen.
   const fields = page.getByRole("complementary", { name: "Fields" });
+  const channel = fields.getByRole("button", { name: "Channel", exact: true });
   await fields.getByText("Channels", { exact: true }).click();
-  await drag(page, fields.getByRole("button", { name: "Channel", exact: true }), group.getByText("Add another field"));
+  // Scrolled to the end, the panel can't scroll by itself while something is dragged near its edge.
+  await page.getByRole("button", { name: 'Add "any of these" to this page' }).scrollIntoViewIfNeeded();
+  // Between the boxes of the panel, a drop does nothing. It doesn't fall through to the page.
+  await drag(page, channel, page.getByRole("heading", { name: "Filters on this page" }));
+  await expect(page.locator("[data-visual]")).toHaveCount(1);
+  await drag(page, channel, group.getByText("Add another field"));
   await expect(group.getByText("Not used until you choose")).toBeVisible();
   await expect(rows).toHaveCount(3);
   await group.getByText("Channel", { exact: true }).click();

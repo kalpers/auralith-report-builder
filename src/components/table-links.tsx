@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import type { TableLink } from "@/modules/model/links";
-import { findTable, type Model } from "@/modules/model/types";
+import { findColumn, findTable, type Model } from "@/modules/model/types";
 import type { TableLinkInput } from "@/modules/sources/rules";
 
 import { Problem, useRequest } from "./account-forms";
@@ -34,8 +34,11 @@ function LinkForm({ dataSourceId, model, onDone, onCancel }: FormProps) {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [columns, setColumns] = useState([NO_PAIR]);
+  const [ignoreEmpty, setIgnoreEmpty] = useState(false);
   const tables = model.tables.map((table) => table.key);
   const columnsOf = (table: string) => findTable(model, table)?.columns.map((column) => column.name) ?? [];
+  /** Only text can be empty. */
+  const hasText = columns.some(([, theirs]) => findColumn(model, to, theirs)?.type === "text");
   const change = (at: number, pair: [string, string]) => setColumns(columns.map((item, i) => (i === at ? pair : item)));
 
   return (
@@ -43,7 +46,7 @@ function LinkForm({ dataSourceId, model, onDone, onCancel }: FormProps) {
       aria-label="Link two tables" className="space-y-3 rounded-lg border border-line bg-sidebar p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        const body: TableLinkInput = { dataSourceId, from, to, columns };
+        const body: TableLinkInput = { dataSourceId, from, to, columns, ignoreEmpty: ignoreEmpty && hasText };
         void run(async () => {
           const { total, matched } = await post<{ total?: number; matched?: number }>("/api/links", body);
           const found = total === undefined || matched === undefined
@@ -69,6 +72,12 @@ function LinkForm({ dataSourceId, model, onDone, onCancel }: FormProps) {
           </div>
         ))}
       </div>
+      {hasText && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-accent" checked={ignoreEmpty} onChange={(event) => setIgnoreEmpty(event.target.checked)} />
+          <span>Ignore empty text <span className="block text-muted">Rows where a matched column is empty, or only spaces, never find a match. They stay in the totals, under blank.</span></span>
+        </label>
+      )}
       <Problem>{error}</Problem>
       <div className="flex flex-wrap justify-end gap-2">
         <div className="mr-auto flex flex-wrap gap-2">
@@ -84,13 +93,13 @@ function LinkForm({ dataSourceId, model, onDone, onCancel }: FormProps) {
   );
 }
 
-function Joined({ from, to, columns }: Omit<TableLink, "id">) {
+function Joined({ from, to, columns, ignoreEmpty }: Pick<TableLink, "from" | "to" | "columns"> & { ignoreEmpty?: boolean }) {
   return (
     <>
       <p className="flex flex-wrap items-center gap-x-2 font-medium break-all">
         {from} <ArrowRight size={15} className="shrink-0 text-muted" aria-label="to" /> {to}
       </p>
-      <p className="text-sm break-all text-muted">{columns.map(([ours, theirs]) => `${ours} = ${theirs}`).join(" and ")}</p>
+      <p className="text-sm break-all text-muted">{columns.map(([ours, theirs]) => `${ours} = ${theirs}`).join(" and ")}{ignoreEmpty && ", ignoring empty text"}</p>
     </>
   );
 }

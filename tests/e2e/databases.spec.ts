@@ -43,7 +43,9 @@ test("a second database is added, and a report on it keeps to its own fields", a
   };
   await link("support.departments", "support.tickets");
   await expect(form.getByRole("alert")).toContainText("Several rows of support.tickets have the same topic");
+  await form.getByRole("checkbox", { name: "Ignore empty text" }).check();
   await link("support.tickets", "support.departments");
+  await expect(page.getByText("topic = topic, ignoring empty text")).toBeVisible();
   await expect(page.getByRole("status")).toContainText("4,200 of 4,200 rows in support.tickets have a match.");
   await expect(page.getByText("Each query checks that these values don't repeat in support.departments.")).toBeVisible();
 

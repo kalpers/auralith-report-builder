@@ -38,20 +38,33 @@ function tableSql({ quote }: Dialect, model: Model, key: string) {
   return `${quote(table.schema)}.${quote(table.name)}`;
 }
 
-const joinedOn = ({ quote }: Dialect, edge: Relationship, from: string, to: string) =>
-  edge.columns.map(([ours, theirs]) => `${to}.${quote(theirs)} = ${from}.${quote(ours)}`).join(" and ");
+/**
+ * What rows on the "one" side need before they can match, for a link that ignores empty text. Spaces alone count as
+ * empty. The join and the check for repeated values must both use it: a row that only one of them leaves out could count twice.
+ */
+function notEmpty(dialect: Dialect, model: Model, { to, columns, link }: Relationship, prefix = ""): string[] {
+  if (!link?.ignoreEmpty) return [];
+  return columns.flatMap(([, name]) => {
+    const column = findColumn(model, to, name);
+    return column?.type === "text" ? [`rtrim(${dialect.text(`${prefix}${dialect.quote(name)}`, column)}) <> ''`] : [];
+  });
+}
+
+const joinedOn = (dialect: Dialect, model: Model, edge: Relationship, from: string, to: string) =>
+  [...edge.columns.map(([ours, theirs]) => `${to}.${dialect.quote(theirs)} = ${from}.${dialect.quote(ours)}`), ...notEmpty(dialect, model, edge, `${to}.`)].join(" and ");
 
 /** Finds a value that occurs more than once on the "one" side of a link. Blanks never match, so they may repeat. */
-export function repeatedSql(dialect: Dialect, model: Model, { to, columns }: Relationship) {
+export function repeatedSql(dialect: Dialect, model: Model, edge: Relationship) {
+  const { to, columns } = edge;
   const names = columns.map(([, name]) => dialect.quote(name));
-  const filled = names.map((name) => `${name} is not null`).join(" and ");
+  const filled = [...names.map((name) => `${name} is not null`), ...notEmpty(dialect, model, edge)].join(" and ");
   return dialect.first(1, "1", `from ${tableSql(dialect, model, to)}\nwhere ${filled}\ngroup by ${names.join(", ")}\nhaving count(*) > 1`);
 }
 
 /** Counts the rows on the "many" side of a link, and then those that find their match. */
 export const matchesSql = (dialect: Dialect, model: Model, edge: Relationship) =>
   `select ${dialect.float("count(*)")} as total, ${dialect.float(`count(t1.${dialect.quote(edge.columns[0]![1])})`)} as matched
-from ${tableSql(dialect, model, edge.from)} t0 left join ${tableSql(dialect, model, edge.to)} t1 on ${joinedOn(dialect, edge, "t0", "t1")}`;
+from ${tableSql(dialect, model, edge.from)} t0 left join ${tableSql(dialect, model, edge.to)} t1 on ${joinedOn(dialect, model, edge, "t0", "t1")}`;
 
 function repeatedProblem(model: Model, { from, to, columns }: Relationship) {
   const label = (table: string) => findTable(model, table)?.label ?? table;
@@ -120,9 +133,9 @@ export function compile(dialect: Dialect, model: Model, spec: QuerySpec, rules: 
       for (const edge of reach.get(table)!) {
         if (aliases.has(edge.to)) continue;
         const alias = `t${aliases.size}`;
-        joins.push(`left join ${tableSql(dialect, model, edge.to)} ${alias} on ${joinedOn(dialect, edge, aliases.get(edge.from)!, alias)}`);
+        joins.push(`left join ${tableSql(dialect, model, edge.to)} ${alias} on ${joinedOn(dialect, model, edge, aliases.get(edge.from)!, alias)}`);
         aliases.set(edge.to, alias);
-        if (edge.mayRepeat || edge.link?.unique === false) checks.set(JSON.stringify([edge.to, edge.columns]), { text: repeatedSql(dialect, model, edge), problem: repeatedProblem(model, edge) });
+        if (edge.mayRepeat || edge.link?.unique === false) checks.set(JSON.stringify([edge.to, edge.columns, edge.link?.ignoreEmpty]), { text: repeatedSql(dialect, model, edge), problem: repeatedProblem(model, edge) });
       }
       return aliases.get(table)!;
     };

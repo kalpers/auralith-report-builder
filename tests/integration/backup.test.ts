@@ -51,7 +51,7 @@ beforeEach(async () => {
     { email: "viewer@example.test", name: "Viewer", role: "viewer" },
   ]).returning();
   const [source] = await appDb().insert(dataSources).values({ name: "Shop", host: "db.example.test", port: 5432, database: "shop", username: "reader", password: "sealed", tls: "verify" }).returning();
-  await appDb().insert(tableLinks).values({ dataSourceId: source!.id, fromTable: "shop.sales", toTable: "shop.items", columns: [["item", "code"]] });
+  await appDb().insert(tableLinks).values({ dataSourceId: source!.id, fromTable: "shop.sales", toTable: "shop.items", columns: [["item", "code"]], ignoreEmpty: true });
   await appDb().insert(rowRules).values({ userId: viewer!.id, dataSourceId: source!.id, tableKey: "shop.items", columnName: "code", values: ["Zoë's", null], openTables: ["shop.days"] });
   const [report] = await appDb().insert(reports).values({ dataSourceId: source!.id, name: "Sales € 日本", definition: sampleReport(), ownerId: owner!.id, revision: 7 }).returning();
   await appDb().insert(reportShares).values({ reportId: report!.id, userId: viewer!.id, canEdit: false });
