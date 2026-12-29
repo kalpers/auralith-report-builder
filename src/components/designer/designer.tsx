@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  DndContext, DragOverlay, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
+  DndContext, DragOverlay, getClientRect, PointerSensor, pointerWithin, useDroppable, useSensor, useSensors,
   type CollisionDetection, type DragEndEvent,
 } from "@dnd-kit/core";
 import { CopyPlus, File, Files, FilterX, Moon, Pencil, Play, Plus, Printer, Redo2, Share2, Sun, Trash2, Undo2 } from "lucide-react";
@@ -40,6 +40,9 @@ type Dragged =
   | { kind: "type"; type: VisualChoice; label: string };
 type Target = { to: "canvas" } | { to: "visual"; id: string; order: number } | { to: "well"; well: WellName } | { to: "filters"; scope: "visual" | "page"; group?: number };
 type Open = { kind: "share" } | { kind: "measure"; measure?: Measure } | { kind: "sql" | "explain"; id: string };
+
+/** Places are measured as they look. Otherwise the page counts at its full size, and reaches under the panels beside it. */
+const MEASURING = { droppable: { measure: getClientRect } };
 
 /** Wells and filter lists first, with a group before the list it is in, then the visual on top, then the page. */
 const collide: CollisionDetection = (args) => {
@@ -277,7 +280,7 @@ export function Designer({ id, initial, revision, initialModel, access, database
   };
 
   return (
-    <DndContext id="designer" sensors={sensors} collisionDetection={collide} onDragStart={(event) => setDragged(event.active.data.current as Dragged)} onDragEnd={drop} onDragCancel={() => setDragged(undefined)}>
+    <DndContext id="designer" sensors={sensors} collisionDetection={collide} measuring={MEASURING} onDragStart={(event) => setDragged(event.active.data.current as Dragged)} onDragEnd={drop} onDragCancel={() => setDragged(undefined)}>
       <div className="relative flex h-dvh flex-col overflow-hidden print:block print:h-auto print:overflow-visible">
         <header className="no-print flex h-13 shrink-0 items-center gap-2 border-b border-line px-3">
           <Link href="/" aria-label="All reports" title="All reports" className="shrink-0 rounded-md"><LogoGlyph /></Link>

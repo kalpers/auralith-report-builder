@@ -190,6 +190,18 @@ describe("links and rules", () => {
     await removeLink((await listLinks(odd))[0]!.id, by);
   });
 
+  it("leaves out empty text when asked, and spaces alone, which are the same here", async () => {
+    await onServer(ODD, "insert into odd.words (id, word, amount) values (91, '', 16), (92, '  ', 32)");
+    await onServer(ODD, "insert into odd.places values ('', null, null, 'E1'), ('  ', null, null, 'E2')");
+    await expect(link("place")).rejects.toThrow('Choose "Ignore empty text"');
+    const input = { dataSourceId: odd, from: "odd.words", to: "odd.places", columns: [["word", "place"]] as [string, string][], ignoreEmpty: true };
+    expect(await addLink(input, by)).toEqual({ total: 6, matched: 3 });
+    expect((await ask(odd, { dimensions: [zone], values: [amount] })).rows).toEqual([["Z1", 7], [null, 56]]);
+    await removeLink((await listLinks(odd))[0]!.id, by);
+    await onServer(ODD, "delete from odd.words where id > 90");
+    await onServer(ODD, "delete from odd.places where zone in ('E1', 'E2')");
+  });
+
   it("only trusts an index that keeps every row unique", async () => {
     const sure = async () => (await (await openSource(odd)).catalog()).unique.some((item) => item.table === "odd.places");
     for (const [index, expected] of [["(zone, place) where place is not null", false], ["(place) where place is not null", false]] as const) {

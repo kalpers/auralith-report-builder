@@ -68,7 +68,8 @@ afterAll(async () => {
   await onServer(`drop database if exists ${SHOP} with (force)`);
 });
 
-const link = (from: string, to: string, ...columns: [string, string][]) => addLink({ dataSourceId: source, from: `shop.${from}`, to: `shop.${to}`, columns }, by);
+const link = (from: string, to: string, ...rest: ([string, string] | "ignore empty")[]) =>
+  addLink({ dataSourceId: source, from: `shop.${from}`, to: `shop.${to}`, columns: rest.filter((item) => item !== "ignore empty"), ignoreEmpty: rest.includes("ignore empty") }, by);
 const toItems = () => link("sales", "items", ["company", "company"], ["item", "code"]);
 const field = (table: string, column: string): Dimension => ({ table: `shop.${table}`, column });
 const amount: Value = { type: "column", table: "shop.sales", column: "amount", agg: "sum" };
@@ -112,6 +113,43 @@ describe("totals through a link", () => {
     await toItems();
     const { rows, skippedFilters } = await ask([], { filters });
     expect([Number(rows[0]![0]), skippedFilters]).toEqual([100, []]);
+  });
+
+  it("leave out empty text when asked, on both sides, as in SQL written by hand", async () => {
+    await shop.unsafe(`
+      insert into shop.items values (1, '', 'lost', 1), (1, '', 'found', 1), (1, '  ', 'spaces', 2), (2, '', 'once', 2);
+      insert into shop.sales values (8, 1, 1, '', 640, now(), null), (9, 1, 2, '', 1280, now(), null), (10, 1, 1, '  ', 2560, now(), null)`);
+    await expect(toItems()).rejects.toThrow('Several rows of shop.items have an empty code, so totals would count twice. Choose "Ignore empty text"');
+    const pairs: [string, string][] = [["company", "company"], ["item", "code"]];
+    expect(await link("sales", "items", ...pairs, "ignore empty")).toEqual({ total: 9, matched: 4 });
+    const hand = await byHand(`
+      select (select kind from shop.items i where i.company = s.company and i.code = s.item and trim(i.code) <> '') as kind, sum(amount)::float8
+      from shop.sales s group by 1 order by 1 nulls last`);
+    expect(hand).toEqual([["chair", 10], ["desk", 100], ["lamp", 40], [null, 4960]]);
+    expect(await numbers([field("items", "kind")])).toEqual(hand);
+    // Empty text matches nothing, so a filter can't find it either, and the total stays whole.
+    const once = await ask([], { filters: [{ field: field("items", "kind"), test: { op: "in", values: ["once", "spaces"] } }] });
+    expect(once.rows).toEqual([[null]]);
+    expect(Number((await ask([])).rows[0]![0])).toBe(5110);
+    // Other values are still checked.
+    await shop`insert into shop.items values (1, 'a', 'stool', 1)`;
+    await expect(ask([field("items", "kind")])).rejects.toThrow("count twice");
+  });
+
+  it("match empty text that occurs once, unless asked not to, also when the database keeps it unique", async () => {
+    await shop.unsafe("insert into shop.zones values ('', 'Empty'); update shop.stores set zone_code = '' where id = 2; create unique index one on shop.zones (code)");
+    await link("stores", "zones", ["zone_code", "code"]);
+    expect(await numbers([field("zones", "zone")])).toEqual([["Empty", 200], ["North", 110], [null, 320]]);
+    await removeLink((await listLinks(source))[0]!.id, by);
+    await link("stores", "zones", ["zone_code", "code"], "ignore empty");
+    expect((await getModel(source, true)).relationships.find((edge) => edge.link)!.link).toMatchObject({ unique: true, ignoreEmpty: true });
+    expect(await numbers([field("zones", "zone")])).toEqual([["North", 110], [null, 520]]);
+  });
+
+  it("change nothing for columns that aren't text", async () => {
+    await toItems();
+    await link("items", "makers", ["maker_id", "id"], "ignore empty");
+    expect(await numbers([field("makers", "maker")])).toEqual([["Ada", 50], ["Bo", 20], [null, 560]]);
   });
 
   it("work for views", async () => {

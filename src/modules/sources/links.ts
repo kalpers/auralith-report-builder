@@ -8,7 +8,7 @@ import { HttpError } from "@/http/errors";
 import { record, type Actor } from "@/modules/audit/log";
 import { listed } from "@/modules/audit/words";
 import { asRelationship, linkProblem, withLinks, type TableLink } from "@/modules/model/links";
-import { reachableFrom } from "@/modules/model/types";
+import { findColumn, reachableFrom, type Relationship } from "@/modules/model/types";
 import { matchesSql, repeatedSql } from "@/modules/query/compile";
 import { ReportError } from "@/modules/query/formula";
 
@@ -17,22 +17,22 @@ import { openSource, sourceName } from "./sources";
 
 /** The links added to a database, oldest first. Empty: the one in .env. */
 export async function listLinks(sourceId: string | null): Promise<TableLink[]> {
-  const { id, fromTable: from, toTable: to, columns, dataSourceId, createdAt } = tableLinks;
+  const { id, fromTable: from, toTable: to, columns, ignoreEmpty, dataSourceId, createdAt } = tableLinks;
   return appDb()
-    .select({ id, from, to, columns })
+    .select({ id, from, to, columns, ignoreEmpty })
     .from(tableLinks)
     .where(sourceId === null ? isNull(dataSourceId) : eq(dataSourceId, sourceId))
     .orderBy(asc(createdAt), asc(id));
 }
 
-const asWords = ({ from, to, columns }: Omit<TableLink, "id">, database: string) =>
-  `from ${from} to ${to} in "${database}", where ${listed(columns.map((pair) => pair.join(" = ")))}`;
+const asWords = ({ from, to, columns, ignoreEmpty }: Omit<TableLink, "id">, database: string) =>
+  `from ${from} to ${to} in "${database}", where ${listed(columns.map((pair) => pair.join(" = ")))}${ignoreEmpty ? ", ignoring empty text" : ""}`;
 
 /** Checks a link against the data, then saves it. Returns how many rows find their match, unless counting takes too long. */
-export async function addLink({ dataSourceId, from, to, columns }: TableLinkInput, by: Actor): Promise<{ total?: number; matched?: number }> {
+export async function addLink({ dataSourceId, from, to, columns, ignoreEmpty = false }: TableLinkInput, by: Actor): Promise<{ total?: number; matched?: number }> {
   const database = await openSource(dataSourceId);
   const [catalog, links] = await Promise.all([database.catalog(), listLinks(dataSourceId)]);
-  const link: TableLink = { id: randomUUID(), from, to, columns };
+  const link: TableLink = { id: randomUUID(), from, to, columns, ignoreEmpty };
   const problem = linkProblem(catalog, link);
   if (problem) throw new ReportError(problem);
   const model = withLinks(catalog, links);
@@ -42,11 +42,16 @@ export async function addLink({ dataSourceId, from, to, columns }: TableLinkInpu
 
   const edge = asRelationship(catalog, link);
   const names = columns.map(([, name]) => name).join(" and ");
+  const texts = columns.flatMap(([, name]) => (findColumn(model, to, name)?.type === "text" ? [name] : [])).join(" or ");
   const tooSlow = (error: unknown) => database.refusal(error) === "too-slow";
   const explained = (error: unknown) =>
     database.refusal(error) === "cant-compare" ? new ReportError("The database can't compare these columns. Choose others.") : error;
+  const repeats = async (by: Relationship) => (await database.read(repeatedSql(database.dialect, model, by))).length > 0;
   try {
-    if (!edge.link!.unique && (await database.read(repeatedSql(database.dialect, model, edge))).length) {
+    if (!edge.link!.unique && (await repeats(edge))) {
+      if (!ignoreEmpty && !(await repeats({ ...edge, link: { ...edge.link!, ignoreEmpty: true } }))) {
+        throw new ReportError(`Several rows of ${to} have an empty ${texts}, so totals would count twice. Choose "Ignore empty text" if those rows shouldn't match anything.`);
+      }
       throw new ReportError(`Several rows of ${to} have the same ${names}, so totals would count twice. The second table needs one row for each value. Does the link go the other way, or does it need another pair of columns?`);
     }
   } catch (error) {
@@ -58,7 +63,7 @@ export async function addLink({ dataSourceId, from, to, columns }: TableLinkInpu
     throw explained(error);
   });
   await appDb().transaction(async (tx) => {
-    await tx.insert(tableLinks).values({ id: link.id, dataSourceId, fromTable: from, toTable: to, columns });
+    await tx.insert(tableLinks).values({ id: link.id, dataSourceId, fromTable: from, toTable: to, columns, ignoreEmpty });
     await record(tx, by, "databases", `Added a table link ${asWords(link, await sourceName(dataSourceId, tx))}.`);
   });
   return counts ? { total: Number(counts[0]), matched: Number(counts[1]) } : {};
@@ -68,7 +73,7 @@ export async function removeLink(id: string, by: Actor) {
   await appDb().transaction(async (tx) => {
     const [removed] = await tx.delete(tableLinks).where(eq(tableLinks.id, id)).returning();
     if (!removed) throw new HttpError(404, "This link was already removed. Reload the page.");
-    const { fromTable: from, toTable: to, columns } = removed;
-    await record(tx, by, "databases", `Removed the table link ${asWords({ from, to, columns }, await sourceName(removed.dataSourceId, tx))}.`);
+    const { fromTable: from, toTable: to, columns, ignoreEmpty } = removed;
+    await record(tx, by, "databases", `Removed the table link ${asWords({ from, to, columns, ignoreEmpty }, await sourceName(removed.dataSourceId, tx))}.`);
   });
 }

@@ -109,7 +109,7 @@ describe("what is recorded", () => {
     await expect(addSource({ ...login, password }, ada)).rejects.toThrow("already");
     await changeSource(id, { ...login, password: "" }, ada);
     await changeSource(id, { ...login, name: "Help desk", password, keepMinutes: 15 }, ada);
-    await addLink({ dataSourceId: id, from: "support.tickets", to: "support.departments", columns: [["topic", "topic"]] }, ada);
+    await addLink({ dataSourceId: id, from: "support.tickets", to: "support.departments", columns: [["topic", "topic"]], ignoreEmpty: true }, ada);
     await removeLink((await listLinks(id))[0]!.id, ada);
     await saveNames({ dataSourceId: id, fields: [{ table: "support.tickets", column: "priority", label: "Urgency", description: "", hidden: false }, { table: "support.departments", column: null, label: "", description: "", hidden: true }] }, ada);
     const rule = await addRule({ dataSourceId: id, userId: bo.id, table: "support.tickets", column: "priority", values: ["High", null], openTables: ["support.departments"] }, ada);
@@ -121,8 +121,8 @@ describe("what is recorded", () => {
     expect(await summaries()).toEqual([
       `Added the PostgreSQL database "Help": ${place}.`,
       'Changed the database "Help": name from Help to Help desk, minutes to keep answers from 5 to 15, password typed again.',
-      'Added a table link from support.tickets to support.departments in "Help desk", where topic = topic.',
-      'Removed the table link from support.tickets to support.departments in "Help desk", where topic = topic.',
+      'Added a table link from support.tickets to support.departments in "Help desk", where topic = topic, ignoring empty text.',
+      'Removed the table link from support.tickets to support.departments in "Help desk", where topic = topic, ignoring empty text.',
       `Changed field names in "Help desk": support.tickets.priority ("Urgency"), support.departments (the database's own name, hidden).`,
       'Limited Bo (bo@example.test) in "Help desk" to rows where support.tickets.priority is High, (blank). Shown in full: support.departments.',
       'Changed the rule for Bo (bo@example.test) on support.tickets.priority in "Help desk": now also sees Low; no longer sees High; no longer shown in full: support.departments.',

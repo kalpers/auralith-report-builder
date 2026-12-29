@@ -115,6 +115,7 @@ Many databases don't say which tables belong together. On the Databases page, ch
 - Data changes later. Unless the database itself keeps those values unique, each query to it checks them again, and shows a message instead of a wrong number. A unique index makes that check unnecessary.
 - A link counts at once for every report on that database, and filters can reach more visuals through it. It never replaces a way that foreign keys or older links already lead.
 - Rows without a match stay in the totals, under blank.
+- Some databases store empty text where others leave a blank. Choose "Ignore empty text" when you add a link, and empty text or only spaces never match, just as blanks never do. To change this for a link, remove it and add it again.
 
 ### Give fields clear names
 

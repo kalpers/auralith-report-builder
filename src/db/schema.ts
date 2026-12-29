@@ -90,6 +90,8 @@ export const tableLinks = pgTable(
     fromTable: text("from_table").notNull(),
     toTable: text("to_table").notNull(),
     columns: jsonb("columns").$type<[from: string, to: string][]>().notNull(),
+    /** Empty text never matches, as a blank never does. */
+    ignoreEmpty: boolean("ignore_empty").notNull().default(false),
     createdAt: instant("created_at").notNull().defaultNow(),
   },
   (table) => [index("table_links_data_source_id_idx").on(table.dataSourceId)],

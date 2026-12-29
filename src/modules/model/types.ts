@@ -26,8 +26,11 @@ export type Relationship = {
   from: string;
   to: string;
   columns: [string, string][];
-  /** Set when an administrator added it. Without `unique`, each query checks that `to` has no repeated rows. */
-  link?: { id: string; unique: boolean };
+  /**
+   * Set when an administrator added it. Without `unique`, each query checks that `to` has no repeated rows.
+   * With `ignoreEmpty`, empty text never matches, as a blank never does. Then it may repeat as well.
+   */
+  link?: { id: string; unique: boolean; ignoreEmpty: boolean };
   /** Set for a foreign key in a database that doesn't enforce keys. Each query checks `to` here as well. */
   mayRepeat?: true;
 };

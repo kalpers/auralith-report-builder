@@ -64,8 +64,10 @@ export const tableLinkSchema = z.object({
   from: part,
   to: part,
   columns: z.array(z.tuple([part, part])).min(1, "Choose the columns that match.").max(4, "A link can use up to 4 pairs of columns."),
+  /** Empty text never matches, as a blank never does. */
+  ignoreEmpty: z.boolean().default(false),
 });
-export type TableLinkInput = z.infer<typeof tableLinkSchema>;
+export type TableLinkInput = z.input<typeof tableLinkSchema>;
 
 const line = (what: string, max: number) =>
   z.string().trim().max(max, `Keep ${what} under ${max} characters.`).regex(/^\P{Cc}*$/u, `Write ${what} on one line.`);

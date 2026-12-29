@@ -142,6 +142,16 @@ describe("links and rules", () => {
     await removeLink((await listLinks(snow))[0]!.id, by);
   });
 
+  it("leaves out empty text when asked", async () => {
+    await runInStandIn(`insert into odd."na""me" values (91, '', null, null, null, 16), (92, '  ', null, null, null, 32)`, "insert into odd.places values ('', 'E1'), ('', 'E2'), ('  ', 'E3')");
+    const input = { dataSourceId: snow, from: ODD, to: "ODD.PLACES", columns: [["WORD", "PLACE"]] as [string, string][] };
+    await expect(addLink(input, by)).rejects.toThrow('Choose "Ignore empty text"');
+    expect(await addLink({ ...input, ignoreEmpty: true }, by)).toEqual({ total: 6, matched: 2 });
+    expect((await ask(snow, { dimensions: [{ table: "ODD.PLACES", column: "ZONE" }], values: [amount] })).rows).toEqual([["Z1", 1], ["Z2", 2], [null, 60]]);
+    await removeLink((await listLinks(snow))[0]!.id, by);
+    await runInStandIn(`delete from odd."na""me" where id > 90`, "delete from odd.places where zone in ('E1', 'E2', 'E3')");
+  });
+
   it("limits the rows a person sees", async () => {
     const [sam] = await appDb().insert(users).values({ email: "sam@example.test", name: "Sam", role: "viewer" }).returning();
     await addRule({ dataSourceId: snow, userId: sam!.id, ...up(region), values: ["West"], openTables: [] } as Parameters<typeof addRule>[0], by);

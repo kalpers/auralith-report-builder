@@ -15,10 +15,10 @@ export type Catalog = {
 };
 
 /** A link between tables that an administrator added, because no foreign key says it. */
-export type TableLink = { id: string; from: string; to: string; columns: [string, string][] };
+export type TableLink = { id: string; from: string; to: string; columns: [string, string][]; /** Whether empty text never matches. */ ignoreEmpty: boolean };
 
 /** Why a link can't be used in this database, or undefined when it can. */
-export function linkProblem({ types, alike }: Catalog, { from, to, columns }: Omit<TableLink, "id">): string | undefined {
+export function linkProblem({ types, alike }: Catalog, { from, to, columns }: Pick<TableLink, "from" | "to" | "columns">): string | undefined {
   if (from === to) return "A table can't be linked to itself.";
   for (const [ours, theirs] of columns) {
     const [a, b] = [types.get(from)?.get(ours), types.get(to)?.get(theirs)];
@@ -28,11 +28,11 @@ export function linkProblem({ types, alike }: Catalog, { from, to, columns }: Om
   return undefined;
 }
 
-export function asRelationship({ unique }: Catalog, { id, from, to, columns }: TableLink): Relationship {
+export function asRelationship({ unique }: Catalog, { id, from, to, columns, ignoreEmpty }: TableLink): Relationship {
   const matched = columns.map(([, name]) => name);
   // Unique on some of the columns means unique on all of them.
   const sure = unique.some((index) => index.table === to && index.columns.every((name) => matched.includes(name)));
-  return { from, to, columns, link: { id, unique: sure } };
+  return { from, to, columns, link: { id, unique: sure, ignoreEmpty } };
 }
 
 /** The model with the added links, oldest first. Links that no longer fit the database are left out. */
