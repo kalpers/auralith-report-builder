@@ -8,8 +8,8 @@ import { postgresDialect } from "@/modules/query/postgres-dialect";
 import { previousPeriod, unevenness } from "@/modules/query/explain";
 import { aggregates, checkMeasure, isAdditive, resolveFormula } from "@/modules/query/formula";
 
-import { addField, addToWell, changeType, choiceOf, inSentence, missing, newVisual, showsTotals, shownDimensions, shownValues, visualFromField, visualQuery, visualTitle, wellsOf } from "./build";
-import { definitionSchema, type Measure, type QuerySpec } from "./definition";
+import { activeFilters, addField, addFilter, addToWell, changeType, choiceOf, inSentence, missing, newVisual, showsTotals, shownDimensions, shownValues, visualFromField, visualQuery, visualTitle, wellsOf } from "./build";
+import { conditionSchema, definitionSchema, MOST_FILTERS, type Filter, type Measure, type QuerySpec } from "./definition";
 import { sampleMeasures, sampleReport } from "./sample";
 
 const column = (name: string, type: ModelColumn["type"], isKey = false): ModelColumn => ({
@@ -124,6 +124,16 @@ describe("queries", () => {
     expect(query.skippedFilters).toEqual(["Products: Category"]);
   });
 
+  it("skips a group as a whole when one of its fields is out of reach, and still uses the other filters", () => {
+    const desks: Filter = { field: category, test: { op: "in", values: ["Desks"] } };
+    const west: Filter = { field: region, test: { op: "in", values: ["West"] } };
+    const query = compile(postgresDialect, model, spec({ values: [{ type: "measure", id: "spend" }], filters: [{ any: [desks, west] }, west] }), []);
+    expect(query.skippedFilters).toEqual(["Products: Category or Regions: Region"]);
+    expect(query.params).toEqual(["West"]);
+    // Nothing matches an empty group, just as nothing is in an empty list.
+    expect(compile(postgresDialect, model, spec({ values: [revenue], filters: [{ any: [] }] }), []).text).toContain(postgresDialect.never);
+  });
+
   it("never skips a row rule, and keeps its values out of the SQL", () => {
     const rule = { id: "rule", table: region.table, column: region.column, values: ["x' or true --"], openTables: [] };
     const query = compile(postgresDialect, model, spec({ dimensions: [region], values: [revenue] }), [rule]);
@@ -195,6 +205,26 @@ describe("building", () => {
   it("has a valid sample report", () => {
     expect(definitionSchema.safeParse(sampleReport()).error).toBeUndefined();
     for (const item of sampleMeasures) expect(checkMeasure(model, sampleMeasures, item)).toBeUndefined();
+  });
+});
+
+describe("groups of filters", () => {
+  const west: Filter = { field: region, test: { op: "in", values: ["West"] } };
+  const empty: Filter = { field: category, test: { op: "in", values: [] } };
+
+  it("only count what is chosen, so an unfinished filter doesn't let everything through", () => {
+    expect(activeFilters([empty, west, { any: [empty, west] }, { any: [empty] }, { any: [] }])).toEqual([west, { any: [west] }]);
+  });
+
+  it("take filters up to the most the report format takes", () => {
+    expect(addFilter([west, { any: [] }], empty, 1)).toEqual([west, { any: [empty] }]);
+    expect(addFilter([west], empty)).toEqual([west, empty]);
+    const full = { any: Array.from({ length: MOST_FILTERS }, () => west) };
+    expect(addFilter([full], empty, 0)).toEqual([full]);
+    expect(conditionSchema.safeParse(full).success).toBe(true);
+    expect(conditionSchema.safeParse({ any: [...full.any, west] }).success).toBe(false);
+    // Groups don't hold other groups.
+    expect(conditionSchema.safeParse({ any: [{ any: [west] }] }).success).toBe(false);
   });
 });
 

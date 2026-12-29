@@ -108,6 +108,11 @@ describe("awkward data", () => {
     expect(await filtered({ field: odd("WORD"), test: { op: "not_in", values: ["West"] } })).toBe(14);
     expect(await filtered({ field: odd("WORD"), test: { op: "not_in", values: ["West", null] } })).toBe(6);
     expect(await filtered({ field: odd("DAY"), test: { op: "range", min: "2026-01-04", max: "2026-01-04" } })).toBe(1);
+    // A blank word can still match by its day or as a blank, and never hides a match in the other field.
+    const either = async (...any: Filter[]) => (await ask(snow, { values: [amount], filters: [{ any }] })).rows[0]![0];
+    const west: Filter = { field: odd("WORD"), test: { op: "in", values: ["West"] } };
+    expect(await either(west, { field: odd("DAY"), test: { op: "in", values: [null] } })).toBe(13);
+    expect(await either({ field: odd("DAY"), test: { op: "range", min: "2026-01-05" } }, { field: odd("WORD"), test: { op: "in", values: [null] } })).toBe(10);
     expect((await ask(snow, { dimensions: [odd("DAY", "week")], values: [amount] })).rows).toEqual([["2025-12-29", 1], ["2026-01-05", 2], [null, 12]]);
   });
 

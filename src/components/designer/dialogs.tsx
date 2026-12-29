@@ -7,8 +7,8 @@ import { offeredTables, type Model } from "@/modules/model/types";
 import type { Driver, Explanation } from "@/modules/query/explain";
 import { checkMeasure } from "@/modules/query/formula";
 import type { QueryResult } from "@/modules/query/run";
-import { dimensionLabel, inSentence, newVisual, shownDimensions, valueLabel, visualQuery, type DrillPath } from "@/modules/reports/build";
-import { newId, type Filter, type Format, type Measure, type Source, type Visual } from "@/modules/reports/definition";
+import { activeFilters, dimensionLabel, inSentence, newVisual, shownDimensions, valueLabel, visualQuery, type DrillPath } from "@/modules/reports/build";
+import { newId, type Condition, type Filter, type Format, type Measure, type Source, type Visual } from "@/modules/reports/definition";
 
 import { useData } from "./data";
 import { formatDate, formatDimension, formatValue, valueFormat } from "./format";
@@ -132,7 +132,7 @@ export function MeasureDialog({ model, measures, source, measure, onSave, onDele
   );
 }
 
-type QueryProps = { model: Model; measures: Measure[]; visual: Visual; drill: DrillPath; filters: Filter[]; source: Source; onClose: () => void };
+type QueryProps = { model: Model; measures: Measure[]; visual: Visual; drill: DrillPath; filters: Condition[]; source: Source; onClose: () => void };
 
 export function SqlDialog({ model, measures, visual, drill, filters, source, onClose }: QueryProps) {
   const spec = visualQuery(model, visual, drill, filters, measures);
@@ -169,7 +169,7 @@ export function ExplainDialog({ model, measures, visual, drill, filters, selecti
   const [picked, setPicked] = useState<string | undefined>(clicked ?? undefined);
 
   const series = selection?.slice(1) ?? [];
-  const within = [...visual.filters, ...drill, ...filters, ...series];
+  const within = activeFilters([...visual.filters, ...drill, ...filters, ...series]);
   const periods = useData<QueryResult>("/api/query", { dimensions: [field], values: [value], filters: within, measures, sort: "category", limit: 5000, source }, undefined);
   const options = (periods.shown?.data.rows ?? []).map((row) => row[0]).filter((item) => item !== null).map(String).slice(1);
   const period = picked ?? options.at(-1);

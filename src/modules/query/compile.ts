@@ -1,5 +1,6 @@
 import type { RowRule } from "@/modules/model/row-rules";
 import { findBase, findColumn, findTable, reachableFrom, type Model, type ModelColumn, type Relationship } from "@/modules/model/types";
+import { isGroup } from "@/modules/reports/build";
 import type { Dimension, Filter, QuerySpec, Value } from "@/modules/reports/definition";
 
 import type { Dialect } from "./dialect";
@@ -162,9 +163,13 @@ export function compile(dialect: Dialect, model: Model, spec: QuerySpec, rules: 
       if (reach.has(table)) where.push(filterSql(dialect, model, { field: { table, column }, test: { op: "in", values } }, aliasOf(table), bind));
       else if (!openTables.includes(base)) throw new ReportError(closedProblem(model, base));
     }
-    for (const filter of spec.filters) {
-      if (reach.has(filter.field.table)) where.push(filterSql(dialect, model, filter, aliasOf(filter.field.table), bind));
-      else skipped.add(fieldName(model, filter.field));
+    for (const condition of spec.filters) {
+      const either = isGroup(condition) ? condition.any : [condition];
+      // A group with a field out of reach is skipped whole. The rest of it would leave out rows that may match.
+      if (either.every(({ field }) => reach.has(field.table))) {
+        const tests = either.map((filter) => filterSql(dialect, model, filter, aliasOf(filter.field.table), bind));
+        where.push(tests.length === 1 ? tests[0]! : tests.length ? `(${tests.join("\n    or ")})` : dialect.never);
+      } else skipped.add([...new Set(either.map(({ field }) => fieldName(model, field)))].join(" or "));
     }
     return [
       `select ${select.join(",\n       ")}`,

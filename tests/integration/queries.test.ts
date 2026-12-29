@@ -7,7 +7,7 @@ import { closeConnections, dataSql } from "@/db";
 import { explain } from "@/modules/query/explain";
 import { getModel, runQuery } from "@/modules/query/run";
 import { newVisual, visualQuery } from "@/modules/reports/build";
-import type { QuerySpec, Value } from "@/modules/reports/definition";
+import type { Condition, Filter, QuerySpec, Value } from "@/modules/reports/definition";
 import { sampleMeasures } from "@/modules/reports/sample";
 
 /** Someone without row rules. */
@@ -119,6 +119,48 @@ describe("numbers", () => {
     });
     expect(range.rows.flat()).toEqual(["2026-01-30", "2026-01-31", "2026-02-01", "2026-02-02"]);
   });
+
+  it("follow groups where one match is enough, as in SQL written by hand", async () => {
+    const west: Filter = { field: region, test: { op: "in", values: ["West"] } };
+    const online: Filter = { field: channel, test: { op: "in", values: ["Online"] } };
+    const large: Filter = { field: { table: "sales.order_items", column: "quantity" }, test: { op: "range", min: "5" } };
+    const year: Filter = { field: { ...month, grain: "day" }, test: { op: "range", min: "2026-01-01" } };
+    const notEast: Filter = { field: region, test: { op: "not_in", values: ["East"] } };
+    const sql = dataSql();
+    const cases: [Condition[], ReturnType<typeof sql>][] = [
+      [[{ any: [west, online] }], sql`r.region = 'West' or h.channel = 'Online'`],
+      [[{ any: [west, online] }, year], sql`(r.region = 'West' or h.channel = 'Online') and o.order_date >= '2026-01-01'`],
+      [[{ any: [west, online] }, { any: [large, year] }], sql`(r.region = 'West' or h.channel = 'Online') and (i.quantity >= 5 or o.order_date >= '2026-01-01')`],
+      [[{ any: [large, online, year] }, notEast], sql`(i.quantity >= 5 or h.channel = 'Online' or o.order_date >= '2026-01-01') and r.region <> 'East'`],
+      [[{ any: [west] }], sql`r.region = 'West'`],
+    ];
+    const seen = new Set<number>();
+    for (const [filters, where] of cases) {
+      const hand = await sql<{ category: string; revenue: number; orders: number }[]>`
+        select p.category, sum(i.quantity * i.unit_price * (1 - i.discount))::float8 as revenue, count(*)::int as lines
+        from sales.order_items i join sales.products p on p.id = i.product_id join sales.orders o on o.id = i.order_id
+        join sales.channels h on h.id = o.channel_id join sales.customers c on c.id = o.customer_id join sales.regions r on r.id = c.region_id
+        where ${where} group by 1 order by 1`.values();
+      const { rows, skippedFilters } = await run({ dimensions: [category], values: [measure("revenue"), { type: "column", table: "sales.order_items", column: "*", agg: "count" }], filters });
+      expect(skippedFilters).toEqual([]);
+      expect(rows.map((row) => [row[0], row[2]])).toEqual(hand.map((row) => [row[0], row[2]]));
+      rows.forEach((row, i) => expect(Number(row[1])).toBeCloseTo(Number(hand[i]![1]), 2));
+      seen.add(rows.reduce((sum, row) => sum + Number(row[2]), 0));
+    }
+    expect(seen.size).toBe(cases.length);
+  });
+
+  it("leave a group out of a total it can't reach, and say so", async () => {
+    const filters: Condition[] = [{ any: [{ field: region, test: { op: "in", values: ["West"] } }, { field: category, test: { op: "in", values: ["Desks"] } }] }];
+    const result = await run({ values: [measure("revenue"), measure("spend")], filters });
+    const [hand] = await dataSql()`
+      select (select sum(i.quantity * i.unit_price * (1 - i.discount)) from sales.order_items i join sales.products p on p.id = i.product_id
+        join sales.orders o on o.id = i.order_id join sales.customers c on c.id = o.customer_id join sales.regions r on r.id = c.region_id
+        where r.region = 'West' or p.category = 'Desks')::float8 as revenue, (select sum(amount) from sales.marketing_spend)::float8 as spend`;
+    expect(Number(result.rows[0]![0])).toBeCloseTo(hand!.revenue, 2);
+    expect(Number(result.rows[0]![1])).toBeCloseTo(hand!.spend, 2);
+    expect(result.skippedFilters).toEqual(["Regions: Region or Products: Category"]);
+  });
 });
 
 describe("safety", () => {
@@ -142,5 +184,17 @@ describe("explain", () => {
     expect(top).toContainEqual(["channel", "Wholesale"]);
     expect(top).toContainEqual(["region", "West"]);
     expect(result.current).toBeLessThan(result.previous);
+  });
+
+  it("keeps to groups of filters", async () => {
+    const filters: Condition[] = [{ any: [{ field: region, test: { op: "in", values: ["West"] } }, { field: channel, test: { op: "in", values: ["Online"] } }] }];
+    const result = await explain(anyone, null, { value: measure("revenue"), field: month, period: "2026-03-01", filters, measures: sampleMeasures });
+    const hand = await dataSql()`
+      select sum(i.quantity * i.unit_price * (1 - i.discount))::float8 as revenue from sales.order_items i
+      join sales.orders o on o.id = i.order_id join sales.channels h on h.id = o.channel_id join sales.customers c on c.id = o.customer_id
+      join sales.regions r on r.id = c.region_id where (r.region = 'West' or h.channel = 'Online') and o.order_date >= '2026-02-01' and o.order_date < '2026-04-01'
+      group by date_trunc('month', o.order_date) order by date_trunc('month', o.order_date)`;
+    expect(result.previous).toBeCloseTo(hand[0]!.revenue, 2);
+    expect(result.current).toBeCloseTo(hand[1]!.revenue, 2);
   });
 });

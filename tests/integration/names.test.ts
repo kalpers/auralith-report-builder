@@ -129,7 +129,7 @@ describe("names", () => {
   it("reach viewers only for the fields of their report, without descriptions", async () => {
     await save(change("regions", "region", { label: "Area", description: "For builders", hidden: true }), change("channels", "channel", { label: "Secret route" }));
     const definition: ReportDefinition = {
-      version: 1, measures: [], pages: [{ id: "one", name: "One", filters: [{ field: region, test: { op: "in", values: [] } }], visuals: [] }],
+      version: 1, measures: [], pages: [{ id: "one", name: "One", filters: [{ any: [{ field: region, test: { op: "in", values: [] } }] }], visuals: [] }],
     };
     const { tables } = modelForReport(await getModel(null), definition);
     expect(tables).toEqual([

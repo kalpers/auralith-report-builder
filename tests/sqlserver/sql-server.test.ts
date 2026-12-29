@@ -100,6 +100,14 @@ describe("SQL Server's own numbers", () => {
     else expect(Math.abs(Number(answer) - expected)).toBeLessThanOrEqual(Math.abs(expected) * 1e-12);
   });
 
+  it("count blanks right in a group where one match is enough", async () => {
+    const either = async (...any: Filter[]) => (await ask(odd, { values: [of("odd.numbers.*", "count")], filters: [{ any }] })).rows[0]![0];
+    const one: Filter = { field: field("odd.numbers.tiny"), test: { op: "range", max: "1" } };
+    expect(await either(one, { field: field("odd.numbers.big"), test: { op: "in", values: [null] } })).toBe(2);
+    expect(await either(one, { field: field("odd.numbers.id"), test: { op: "in", values: ["3"] } })).toBe(2);
+    expect(await either(one, { field: field("odd.numbers.tiny"), test: { op: "not_in", values: ["3"] } })).toBe(2);
+  });
+
   it("keep numbers apart that are almost equal, and each works as a filter", async () => {
     for (const name of ["approx", "huge", "price", "cash", "rate", "short", "wide"]) {
       const dimension = field(`odd.numbers.${name}`);

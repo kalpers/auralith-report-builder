@@ -211,7 +211,7 @@ Viewers are held to the report by the server. A query has to name a saved visual
 | **Visuals** | Column, bar, line, area, donut, scatter, number card, table, matrix, pivot table, slicer, text |
 | **Matrix and pivot table** | Several fields down the side and across the top, with several values. A matrix nests its rows, which open and close, with subtotals. A pivot table gives each field its own column. Switch between them at any time. |
 | **Measures** | Reusable formulas such as `([Revenue] - [Cost]) / [Revenue]`, checked as you type with a live result |
-| **Explore** | Click a mark to filter the page, drill down, slicers, page and visual filters |
+| **Explore** | Click a mark to filter the page, drill down, slicers, page and visual filters. All filters have to hold, except in an "any of these" group, where one match is enough. |
 | **Describe a visual** | Type "monthly revenue by region". It matches words to field names on the spot, with no AI service, and says which words it didn't understand. |
 | **Explain a change** | Pick a month and see which regions, channels or products moved it most |
 | **Open SQL** | Every visual shows the query behind it |
@@ -243,7 +243,7 @@ Decisions worth knowing:
 
 - **No double counting.** Each total runs over its own table and joins only towards the "one" side of a foreign key or link. Totals from different tables are worked out apart and then lined up. A split that would repeat rows is refused with a reason.
 - **Totals come from the database.** Averages and ratios can't be added up from rows, so tables ask for their total row separately.
-- **Filters never lie.** When a filter can't reach a value, the visual says so.
+- **Filters never lie.** When a filter can't reach a value, the visual says so. An "any of these" group with a field that can't reach it is left out whole, because the rest of the group would hide rows that may match.
 - **Row rules close, never open.** They are part of every query a person runs. A table they can't limit is refused unless an administrator opened it.
 - **One axis for each unit.** Values in different units get separate panels, never a second axis.
 - **Accounts.** Passwords are hashed with Argon2id. Sessions and links are random, and only their hashes are stored. A hidden report answers the same as a missing one.

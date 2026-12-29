@@ -7,7 +7,7 @@ import type { Cell, QueryResult } from "@/modules/query/run";
 import {
   dimensionLabel, isChart, missing, shownDimensions, shownValues, valueLabel, visualQuery, visualTitle, type DrillPath,
 } from "@/modules/reports/build";
-import type { Filter, Measure, QuerySpec, Source, Visual } from "@/modules/reports/definition";
+import type { Condition, Filter, Measure, QuerySpec, Source, Visual } from "@/modules/reports/definition";
 
 import { Chart, chartProblem } from "./chart";
 import { useData } from "./data";
@@ -22,7 +22,7 @@ export type BodyProps = {
   model: Model;
   measures: Measure[];
   /** Filters from the page, the slicers and the other visuals. */
-  filters: Filter[];
+  filters: Condition[];
   drill: DrillPath;
   selection?: Filter[];
   onSelect?: (filters: Filter[]) => void;

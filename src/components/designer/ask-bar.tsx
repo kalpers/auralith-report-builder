@@ -6,11 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import { ask } from "@/modules/ask/ask";
 import type { Model } from "@/modules/model/types";
 import { newVisual, visualTitle } from "@/modules/reports/build";
-import type { Filter, Measure, Source, Visual } from "@/modules/reports/definition";
+import type { Condition, Measure, Source, Visual } from "@/modules/reports/definition";
 
 import { VisualBody } from "./visual-body";
 
-type Props = { model: Model; measures: Measure[]; filters: Filter[]; source: Source; onAdd: (visual: Visual) => void };
+type Props = { model: Model; measures: Measure[]; filters: Condition[]; source: Source; onAdd: (visual: Visual) => void };
 
 /** Type "revenue by region" to see the chart, and press Enter to keep it. */
 export function AskBar({ model, measures, filters, source, onAdd }: Props) {
