@@ -113,6 +113,8 @@
     overflow: hidden !important;
   }
   /* A total that stays at the bottom of a box would lie over the rows. */
+  [data-fit] thead,
+  [data-fit] tfoot,
   [data-fit] th,
   [data-fit] td {
     position: static !important;

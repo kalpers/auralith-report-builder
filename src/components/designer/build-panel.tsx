@@ -2,19 +2,21 @@
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
-  AreaChart, BarChart3, BarChartHorizontal, ChartLine, ChartScatter, Donut, Filter as FilterIcon, Grid3x3, SquareSigma, Table2, TextCursor, X,
+  AreaChart, BarChart3, BarChartHorizontal, ChartLine, ChartScatter, Donut, Filter as FilterIcon, Grid3x3, TableProperties, SquareSigma, Table2, TextCursor, X,
 } from "lucide-react";
 
 import { findColumn, type Model } from "@/modules/model/types";
-import { dimensionLabel, isChart, shownDimensions, valueLabel, visualTitle, WELLS, type Well, type WellName } from "@/modules/reports/build";
 import {
-  AGGREGATIONS, GRAINS, type Aggregation, type Filter, type Grain, type Measure, type Page, type Sort, type Source, type Visual, type VisualType,
+  changeType, choiceOf, dimensionLabel, isChart, isPivot, isShaded, showsTotals, shownDimensions, valueLabel, visualTitle, wellsOf, type VisualChoice, type Well, type WellName,
+} from "@/modules/reports/build";
+import {
+  AGGREGATIONS, GRAINS, type Aggregation, type Filter, type Grain, type Measure, type Page, type Sort, type Source, type Visual,
 } from "@/modules/reports/definition";
 
 import { FilterChoice } from "./filter-choice";
 import { describeFilter, GRAIN_LABELS } from "./format";
 
-const TYPES: [VisualType, string, typeof Donut][] = [
+const TYPES: [VisualChoice, string, typeof Donut][] = [
   ["column", "Column chart", BarChart3],
   ["bar", "Bar chart", BarChartHorizontal],
   ["line", "Line chart", ChartLine],
@@ -24,6 +26,7 @@ const TYPES: [VisualType, string, typeof Donut][] = [
   ["card", "Number card", SquareSigma],
   ["table", "Table", Table2],
   ["matrix", "Matrix", Grid3x3],
+  ["pivot", "Pivot table", TableProperties],
   ["slicer", "Slicer", FilterIcon],
   ["text", "Text", TextCursor],
 ];
@@ -37,7 +40,7 @@ type Props = {
   visual?: Visual;
   onVisual: (change: (visual: Visual) => Visual, key?: string) => void;
   onPage: (change: (page: Page) => Page, key?: string) => void;
-  onNew: (type: VisualType) => void;
+  onNew: (type: VisualChoice) => void;
 };
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -49,7 +52,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-function TypeButton({ type, label, Icon, active, onClick }: { type: VisualType; label: string; Icon: typeof Donut; active: boolean; onClick: () => void }) {
+function TypeButton({ type, label, Icon, active, onClick }: { type: VisualChoice; label: string; Icon: typeof Donut; active: boolean; onClick: () => void }) {
   const { setNodeRef, listeners } = useDraggable({ id: `type:${type}`, data: { kind: "type", type, label } });
   return (
     <button
@@ -123,7 +126,7 @@ function WellBox({ well, visual, model, measures, onVisual }: { well: Well; visu
         {!count && <li className="px-1.5 py-1 text-xs text-muted">{well.hint}</li>}
       </ul>
       {count > 0 && well.name === "category" && isChart(visual.type) && <p className="mt-1 text-xs text-muted">{well.hint}</p>}
-      {count > well.max && <p className="mt-1 text-xs text-muted">Only the first {well.max === 1 ? "one is" : `${well.max} are`} used here.</p>}
+      {count > well.max && <p className="mt-1 text-xs text-muted">{well.max ? `Only the first ${well.max === 1 ? "one is" : `${well.max} are`} used here.` : "These aren't used: the rows already have every field a pivot table can have."}</p>}
     </div>
   );
 }
@@ -170,8 +173,8 @@ export function BuildPanel({ model, measures, source, page, visual, onVisual, on
         <div className="grid grid-cols-6 gap-1">
           {TYPES.map(([type, label, Icon]) => (
             <TypeButton
-              key={type} type={type} label={label} Icon={Icon} active={visual?.type === type}
-              onClick={() => (visual ? onVisual((now) => ({ ...now, type })) : onNew(type))}
+              key={type} type={type} label={label} Icon={Icon} active={visual !== undefined && choiceOf(visual) === type}
+              onClick={() => (visual ? onVisual((now) => changeType(now, type)) : onNew(type))}
             />
           ))}
         </div>
@@ -195,7 +198,7 @@ export function BuildPanel({ model, measures, source, page, visual, onVisual, on
             </Section>
           ) : (
             <Section title="Fields">
-              {WELLS[visual.type].map((well) => <WellBox key={well.name} well={well} visual={visual} model={model} measures={measures} onVisual={onVisual} />)}
+              {wellsOf(visual).map((well) => <WellBox key={well.name} well={well} visual={visual} model={model} measures={measures} onVisual={onVisual} />)}
             </Section>
           )}
 
@@ -208,7 +211,7 @@ export function BuildPanel({ model, measures, source, page, visual, onVisual, on
                   onChange={(event) => onVisual((now) => ({ ...now, title: event.target.value || undefined }), `title:${visual.id}`)}
                 />
               </label>
-              {(charted || visual.type === "table") && (
+              {(charted || visual.type === "table" || isPivot(visual)) && (
                 <div className="flex gap-2">
                   <label className="flex-1 text-xs text-muted">
                     Order
@@ -239,6 +242,12 @@ export function BuildPanel({ model, measures, source, page, visual, onVisual, on
                   Stack values that add up
                 </label>
               )}
+              {visual.type === "matrix" && ([["totals", isPivot(visual) ? "Show totals" : "Show totals and subtotals", showsTotals(visual)], ["shaded", "Shade larger numbers", isShaded(visual)]] as const).map(([name, label, checked]) => (
+                <label key={name} className="mt-2 flex items-center gap-2 text-sm">
+                  <input type="checkbox" className="h-4 w-4 accent-accent" checked={checked} onChange={(event) => onVisual((now) => ({ ...now, [name]: event.target.checked }), `${name}:${visual.id}`)} />
+                  {label}
+                </label>
+              ))}
             </Section>
           )}
           {visual.type !== "text" && visual.type !== "slicer" && (

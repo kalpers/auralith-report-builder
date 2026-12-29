@@ -8,7 +8,7 @@ import { postgresDialect } from "@/modules/query/postgres-dialect";
 import { previousPeriod, unevenness } from "@/modules/query/explain";
 import { aggregates, checkMeasure, isAdditive, resolveFormula } from "@/modules/query/formula";
 
-import { addField, inSentence, newVisual, visualFromField, visualQuery, visualTitle } from "./build";
+import { addField, addToWell, changeType, choiceOf, inSentence, missing, newVisual, showsTotals, shownDimensions, shownValues, visualFromField, visualQuery, visualTitle, wellsOf } from "./build";
 import { definitionSchema, type Measure, type QuerySpec } from "./definition";
 import { sampleMeasures, sampleReport } from "./sample";
 
@@ -164,6 +164,34 @@ describe("building", () => {
     expect(visualQuery(model, card, [], [], sampleMeasures)!.measures.map((item) => item.id)).toEqual(["revenue", "cost", "margin"]);
   });
 
+  it("switches between a matrix and a pivot table without losing fields", () => {
+    const matrix = { ...newVisual("matrix", { x: 0, y: 0 }), title: "Mine", category: [region, category], series: [{ table: "sales.channels", column: "channel" }], values: [revenue, { type: "measure" as const, id: "margin" }] };
+    const pivot = changeType({ ...matrix, totals: false }, "pivot");
+    expect([pivot.type, choiceOf(pivot), showsTotals(pivot), showsTotals({ ...pivot, totals: true })]).toEqual(["matrix", "pivot", false, true]);
+    expect(changeType(pivot, "matrix")).toEqual(matrix);
+    expect(shownDimensions(pivot, [])).toHaveLength(3);
+    expect(shownValues(pivot)).toHaveLength(2);
+    // A chart still takes one legend and then one value, whatever a matrix left behind.
+    const chart = changeType({ ...pivot, series: [region, category] }, "column");
+    expect([shownDimensions(chart, []), shownValues(chart), chart.layout]).toEqual([[region, region], [revenue], undefined]);
+  });
+
+  it("divides nine fields between the rows and columns of a pivot table", () => {
+    const grains = ["year", "quarter", "month", "week", "day", "weekday", "month_name"] as const;
+    const fields = [region, category, ...grains.map((grain) => ({ table: "sales.calendar", column: "date", grain }))];
+    const pivot = { ...newVisual("pivot", { x: 0, y: 0 }), values: [revenue] };
+    const most = (visual: typeof pivot) => wellsOf(visual).slice(0, 2).map((well) => well.max);
+    expect(most({ ...pivot, category: fields.slice(0, 5) })).toEqual([9, 4]);
+    expect(most({ ...pivot, category: fields.slice(0, 5), series: fields.slice(5) })).toEqual([5, 4]);
+    const full = { ...pivot, category: fields };
+    expect(addToWell(model, full, "series", item("channels", "channel"))).toBe(full);
+    expect(shownDimensions({ ...full, series: [region] }, [])).toHaveLength(9);
+    expect(missing({ ...pivot, series: [region] })).toBeUndefined();
+    expect(missing(pivot)).toBe("Drop a field to group by");
+    const page = { id: "p", name: "P", filters: [], visuals: [full] };
+    expect(definitionSchema.parse({ version: 1, measures: [], pages: [page] }).pages[0]!.visuals[0]).toEqual(full);
+  });
+
   it("has a valid sample report", () => {
     expect(definitionSchema.safeParse(sampleReport()).error).toBeUndefined();
     for (const item of sampleMeasures) expect(checkMeasure(model, sampleMeasures, item)).toBeUndefined();
@@ -181,6 +209,11 @@ describe("ask", () => {
     expect(run("top 5 categories by gross margin as a column chart").visual).toMatchObject({ type: "column", topN: 5, sort: "value_desc", category: [category] });
     expect(run("average quantity").visual).toMatchObject({ type: "card", values: [{ agg: "avg", column: "quantity" }] });
     expect(run("number of customers by region").visual).toMatchObject({ values: [{ agg: "count_distinct", column: "customer" }] });
+  });
+
+  it("makes a pivot table when asked for one", () => {
+    expect(run("revenue by region and category as a pivot table").visual).toMatchObject({ type: "pivot", category: [region], series: [category] });
+    expect(run("matrix of revenue by region").visual).toMatchObject({ type: "matrix" });
   });
 
   it("says which words it doesn't know", () => {

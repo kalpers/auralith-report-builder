@@ -13,6 +13,8 @@ import { Chart, chartProblem } from "./chart";
 import { useData } from "./data";
 import { FilterChoice, newFilter } from "./filter-choice";
 import { formatDimension, formatValue, valueFormat } from "./format";
+import { Matrix } from "./matrix";
+import { CutNote, filtersFor, Notes } from "./table-parts";
 import { CHART_THEMES, useThemeName } from "./theme";
 
 export type BodyProps = {
@@ -37,7 +39,7 @@ const specFor = ({ model, visual, drill, filters, measures, source }: BodyProps)
   return spec && { ...spec, source };
 };
 
-type Asked = { visual: Visual; drill: DrillPath };
+type Asked = { visual: Visual; drill: DrillPath; spec?: Spec };
 
 function Message({ children, problem = false }: { children: React.ReactNode; problem?: boolean }) {
   return (
@@ -67,7 +69,7 @@ export function VisualBody(props: BodyProps) {
 function Data(props: BodyProps) {
   const { visual, model, measures, drill, selection, onSelect, asTable } = props;
   const spec = specFor(props);
-  const { shown, error, loading } = useData<QueryResult, Asked>("/api/query", spec, { visual, drill });
+  const { shown, error, loading } = useData<QueryResult, Asked>("/api/query", spec, { visual, drill, spec });
   if (error) return <Message problem>{error}</Message>;
   if (!shown) return <Message>Loading</Message>;
   const { data, extra } = shown;
@@ -82,7 +84,7 @@ function Data(props: BodyProps) {
         {asTable || extra.visual.type === "table" ? (
           <DataTable {...asked} result={data} spec={spec} />
         ) : extra.visual.type === "matrix" ? (
-          <Matrix {...asked} result={data} spec={spec} />
+          <Matrix {...asked} result={data} spec={extra.spec!} />
         ) : problem ? (
           <Message problem>{problem}</Message>
         ) : (
@@ -92,32 +94,13 @@ function Data(props: BodyProps) {
           />
         )}
       </div>
-      <Notes limited={limited ? data.rows.length : undefined} skipped={data.skippedFilters} />
+      {/* A matrix has its own notes: its rows aren't those of the answer. */}
+      {(asTable || extra.visual.type !== "matrix") && <Notes notes={[limited && `Only the first ${data.rows.length.toLocaleString()} rows are shown.`]} skipped={data.skippedFilters} />}
     </div>
   );
 }
 
-function Notes({ limited, skipped }: { limited?: number; skipped: string[] }) {
-  if (!limited && !skipped.length) return null;
-  const text = [
-    limited && `Only the first ${limited.toLocaleString()} rows are shown.`,
-    skipped.length && `Not everything here is filtered by ${skipped.join(" or ")}: no link between the tables.`,
-  ].filter(Boolean).join(" ");
-  return (
-    <p className="flex shrink-0 items-center gap-1 pt-1 text-xs text-muted" title={text}>
-      <TriangleAlert size={12} className="shrink-0 text-warning" aria-hidden />
-      <span className="truncate">{text}</span>
-    </p>
-  );
-}
-
-/** Shown only on paper, when rows are left out. */
-const CutNote = () => <p className="cut-note text-xs text-muted">Not everything fits here. Download the CSV for all of it.</p>;
-
 type TableProps = BodyProps & { result: QueryResult; spec?: Spec };
-
-const filtersFor = (dimensions: ReturnType<typeof shownDimensions>, row: Cell[]): Filter[] =>
-  dimensions.map((field, i) => ({ field, test: { op: "in", values: [row[i] as string | null] } }));
 
 function DataTable({ visual, drill, model, measures, result, spec, selection, onSelect }: TableProps) {
   const dimensions = shownDimensions(visual, drill);
@@ -173,95 +156,6 @@ function DataTable({ visual, drill, model, measures, result, spec, selection, on
   );
 }
 
-const MOST_COLUMNS = 40;
-
-function Matrix({ visual, model, measures, result, spec, selection, onSelect }: TableProps) {
-  const theme = useThemeName();
-  const rowFields = visual.category.slice(0, 3);
-  const columnField = visual.series[0];
-  const format = valueFormat(measures, visual.values[0]);
-  const ask = (dimensions: QuerySpec["dimensions"] | undefined) => (spec && dimensions ? { ...spec, dimensions, sort: "category" } : undefined);
-  const rowTotals = useData<QueryResult>("/api/query", ask(columnField && rowFields), undefined);
-  const columnTotals = useData<QueryResult>("/api/query", ask(columnField && [columnField]), undefined);
-  const grand = useData<QueryResult>("/api/query", ask([]), undefined);
-
-  const key = (cells: Cell[]) => JSON.stringify(cells);
-  const size = rowFields.length;
-  const rows = new Map<string, Cell[]>();
-  const columns = new Map<string, Cell>();
-  const cells = new Map<string, Cell>();
-  for (const row of result.rows) {
-    const head = row.slice(0, size);
-    const member = columnField ? row[size]! : null;
-    rows.set(key(head), head);
-    columns.set(key([member]), member);
-    cells.set(`${key(head)}${key([member])}`, row.at(-1)!);
-  }
-  // The columns come out in the order of the first row, so they need sorting for the rest.
-  const order = new Map(columnTotals.shown?.data.rows.map((row, i) => [key([row[0]!]), i]));
-  const shown = [...columns].sort((a, b) => (order.get(a[0]) ?? 0) - (order.get(b[0]) ?? 0)).slice(0, MOST_COLUMNS);
-  const totalOf = (totals: typeof rowTotals, head: Cell[]) => totals.shown?.data.rows.find((row) => key(row.slice(0, -1)) === key(head))?.at(-1);
-
-  const numbers = [...cells.values()].filter((value) => value !== null).map(Number);
-  const low = Math.min(...numbers);
-  const high = Math.max(...numbers);
-  const tint = (value: Cell | undefined) => {
-    if (value === null || value === undefined || low === high) return undefined;
-    const strength = Math.round(((Number(value) - low) / (high - low)) * 34);
-    return { background: `color-mix(in srgb, ${CHART_THEMES[theme].series[0]} ${strength}%, transparent)` };
-  };
-  const chosen = JSON.stringify(selection);
-  const head = "sticky top-0 z-10 border-b border-line bg-raised px-2 py-1.5 font-semibold whitespace-nowrap";
-  return (
-    <div data-fit className="h-full overflow-auto">
-      <CutNote />
-      <table className="w-full border-separate border-spacing-0 text-sm">
-        <thead>
-          <tr>
-            {rowFields.map((field, i) => <th key={i} scope="col" className={`${head} text-left`}>{dimensionLabel(model, field)}</th>)}
-            {shown.map(([id, member]) => (
-              <th key={id} scope="col" className={`${head} text-right`}>{columnField ? formatDimension(model, columnField, member) : valueLabel(model, measures, visual.values[0]!)}</th>
-            ))}
-            {columnField && <th scope="col" className={`${head} text-right`}>Total</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {[...rows].map(([id, names]) => (
-            <tr key={id}>
-              {names.map((name, i) => <th key={i} scope="row" className="px-2 py-1 text-left font-normal whitespace-nowrap">{formatDimension(model, rowFields[i]!, name)}</th>)}
-              {shown.map(([columnId, member]) => {
-                const value = cells.get(`${id}${columnId}`);
-                const filters = filtersFor(columnField ? [...rowFields, columnField] : rowFields, [...names, member]);
-                return (
-                  <td
-                    key={columnId} style={tint(value)} onClick={() => onSelect?.(filters)}
-                    className={`rounded-sm border border-raised px-2 py-1 text-right tabular-nums ${onSelect ? "cursor-pointer" : ""} ${chosen === JSON.stringify(filters) ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
-                  >
-                    {formatValue(value, format)}
-                  </td>
-                );
-              })}
-              {columnField && <td className="px-2 py-1 text-right font-semibold tabular-nums">{formatValue(totalOf(rowTotals, names), format)}</td>}
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr className="font-semibold">
-            <th scope="row" colSpan={size} className="sticky bottom-0 border-t border-line bg-raised px-2 py-1.5 text-left">Total</th>
-            {shown.map(([id, member]) => (
-              <td key={id} className="sticky bottom-0 border-t border-line bg-raised px-2 py-1.5 text-right tabular-nums">
-                {formatValue(columnField ? totalOf(columnTotals, [member]) : grand.shown?.data.rows[0]?.[0], format)}
-              </td>
-            ))}
-            {columnField && <td className="sticky bottom-0 border-t border-line bg-raised px-2 py-1.5 text-right tabular-nums">{formatValue(grand.shown?.data.rows[0]?.[0], format)}</td>}
-          </tr>
-        </tfoot>
-      </table>
-      {columns.size > MOST_COLUMNS && <p className="text-xs text-muted">Only the first {MOST_COLUMNS} of {columns.size} columns are shown.</p>}
-    </div>
-  );
-}
-
 function Card(props: BodyProps) {
   const { visual, model, measures } = props;
   const trendField = visual.category[0];
@@ -289,7 +183,7 @@ function Card(props: BodyProps) {
         </p>
       )}
       <div className="min-h-0 flex-1 pt-1">{points.length > 1 && <Sparkline values={points.map((row) => Number(row[1]))} />}</div>
-      <Notes skipped={total.shown.data.skippedFilters} />
+      <Notes notes={[]} skipped={total.shown.data.skippedFilters} />
     </div>
   );
 }

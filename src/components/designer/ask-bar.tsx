@@ -27,7 +27,9 @@ export function AskBar({ model, measures, filters, source, onAdd }: Props) {
 
   const build = (request: string): { visual?: Visual; unknown: string[] } => {
     const answer = ask(request, model, measures);
-    return { unknown: answer.unknown, visual: answer.visual && { ...newVisual(answer.visual.type, { x: 0, y: 0 }), ...answer.visual } };
+    if (!answer.visual) return { unknown: answer.unknown };
+    const { type, ...fields } = answer.visual;
+    return { unknown: answer.unknown, visual: { ...newVisual(type, { x: 0, y: 0 }), ...fields } };
   };
   const { visual, unknown } = build(settled);
   const add = () => {

@@ -206,7 +206,8 @@ Viewers are held to the report by the server. A query has to name a saved visual
 | | |
 |---|---|
 | **Design by dragging** | Drop a field on the page for a new visual, or on a visual to add to it. Move and resize with snapping and guides. Undo, copy, arrow keys, automatic saving. |
-| **Visuals** | Column, bar, line, area, donut, scatter, number card, table, matrix, slicer, text |
+| **Visuals** | Column, bar, line, area, donut, scatter, number card, table, matrix, pivot table, slicer, text |
+| **Matrix and pivot table** | Several fields down the side and across the top, with several values. A matrix nests its rows, which open and close, with subtotals. A pivot table gives each field its own column. Switch between them at any time. |
 | **Measures** | Reusable formulas such as `([Revenue] - [Cost]) / [Revenue]`, checked as you type with a live result |
 | **Explore** | Click a mark to filter the page, drill down, slicers, page and visual filters |
 | **Describe a visual** | Type "monthly revenue by region". It matches words to field names on the spot, with no AI service, and says which words it didn't understand. |

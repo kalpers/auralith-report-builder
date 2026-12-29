@@ -1,15 +1,16 @@
 import { offeredTables, reachableFrom, type Model } from "@/modules/model/types";
 import { aggregates, baseTable, ReportError } from "@/modules/query/formula";
 import { valueExpression } from "@/modules/query/compile";
-import { suggestType, toDimension } from "@/modules/reports/build";
-import type { Aggregation, Dimension, Grain, Measure, Value, Visual, VisualType } from "@/modules/reports/definition";
+import { suggestType, toDimension, type VisualChoice } from "@/modules/reports/build";
+import type { Aggregation, Dimension, Grain, Measure, Value, Visual } from "@/modules/reports/definition";
 
 /**
  * Turns a typed request, such as "revenue by region monthly", into a visual. It only matches words to
  * field names, so it needs no outside service and never guesses: words it doesn't know are reported.
  */
 export type Answer = {
-  visual?: Pick<Visual, "type" | "category" | "series" | "values" | "topN" | "sort">;
+  /** `type` is what a person would choose, so it can be a pivot table. */
+  visual?: Pick<Visual, "category" | "series" | "values" | "topN" | "sort"> & { type: VisualChoice };
   unknown: string[];
 };
 
@@ -19,7 +20,7 @@ type Meaning =
   | { kind: "table"; table: string }
   | { kind: "grain"; grain: Grain }
   | { kind: "agg"; agg: Aggregation }
-  | { kind: "type"; type: VisualType }
+  | { kind: "type"; type: VisualChoice }
   | { kind: "top" | "bottom" | "ignore" };
 
 const stem = (word: string) =>
@@ -48,11 +49,11 @@ const COMMON: [string, Meaning][] = [
   ["unique", { kind: "agg", agg: "count_distinct" }],
   ["top", { kind: "top" }],
   ["bottom", { kind: "bottom" }],
-  ...(["column", "bar", "line", "area", "donut", "scatter", "card", "table", "matrix"] as const).map(
+  ...(["column", "bar", "line", "area", "donut", "scatter", "card", "table", "matrix", "pivot"] as const).map(
     (type): [string, Meaning] => [type, { kind: "type", type }],
   ),
   ["pie", { kind: "type", type: "donut" }],
-  ["pivot", { kind: "type", type: "matrix" }],
+  ["pivot table", { kind: "type", type: "pivot" }],
   ...["by", "per", "for each", "and", "the", "a", "an", "of", "in", "on", "as", "show", "me", "chart", "graph", "with", "versus", "vs", "split", "across", "what is", "my", "compare", "to", "for"].map(
     (word): [string, Meaning] => [word, { kind: "ignore" }],
   ),
@@ -104,7 +105,7 @@ export function ask(text: string, model: Model, measures: Measure[]): Answer {
   const dimensions: Dimension[] = [];
   const grains: Grain[] = [];
   let agg: Aggregation | undefined;
-  let type: VisualType | undefined;
+  let type: VisualChoice | undefined;
   let topN: number | undefined;
   let sort: Visual["sort"] = "auto";
 

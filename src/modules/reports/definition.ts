@@ -51,6 +51,9 @@ export const measureSchema = z.object({
 });
 export type Measure = z.infer<typeof measureSchema>;
 
+/** The most fields one question can be split by. */
+export const MOST_DIMENSIONS = 9;
+
 export const SORTS = ["auto", "category", "value_desc", "value_asc"] as const;
 export type Sort = (typeof SORTS)[number];
 
@@ -64,14 +67,19 @@ export const visualSchema = z.object({
   title: name.optional(),
   text: z.string().max(5000).optional(),
   /** Chart axis, table columns, matrix rows, card trend or slicer field. In charts, extra levels are the drill path. */
-  category: z.array(dimensionSchema).max(8),
-  /** Legend, or matrix columns. */
-  series: z.array(dimensionSchema).max(1),
+  category: z.array(dimensionSchema).max(MOST_DIMENSIONS),
+  /** Legend, or matrix columns. Charts use only the first. */
+  series: z.array(dimensionSchema).max(MOST_DIMENSIONS),
   values: z.array(valueSchema).max(8),
   filters: z.array(filterSchema).max(20),
   sort: z.enum(SORTS),
   topN: z.number().int().min(1).max(1000).optional(),
   stacked: z.boolean(),
+  /** How a matrix is drawn. Empty: nested, with its row fields in one column. Flat is called a pivot table in the app. */
+  layout: z.enum(["nested", "flat"]).optional(),
+  /** For a matrix. Empty: whatever suits its layout. */
+  totals: z.boolean().optional(),
+  shaded: z.boolean().optional(),
 });
 export type Visual = z.infer<typeof visualSchema>;
 
@@ -93,7 +101,7 @@ export type ReportDefinition = z.infer<typeof definitionSchema>;
 export const reportNameSchema = z.string().trim().min(1).max(120);
 
 export const querySchema = z.object({
-  dimensions: z.array(dimensionSchema).max(9),
+  dimensions: z.array(dimensionSchema).max(MOST_DIMENSIONS),
   values: z.array(valueSchema).max(8),
   filters: z.array(filterSchema).max(80),
   measures: z.array(measureSchema).max(200),
