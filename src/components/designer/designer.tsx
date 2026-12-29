@@ -6,6 +6,7 @@ import {
 } from "@dnd-kit/core";
 import { CopyPlus, File, Files, FilterX, Moon, Pencil, Play, Plus, Printer, Redo2, Share2, Sun, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
@@ -86,6 +87,8 @@ type Props = {
 export function Designer({ id, initial, revision, initialModel, access, database, limited }: Props) {
   const { doc, status, reason, canUndo, canRedo, undo, redo, change } = useReport(id, initial, revision);
   const { definition } = doc;
+  const router = useRouter();
+  const [copying, setCopying] = useState(false);
   const { measures } = definition;
   const [model, setModel] = useState(initialModel);
   const [pageId, setPageId] = useState(definition.pages[0]!.id);
@@ -216,6 +219,17 @@ export function Designer({ id, initial, revision, initialModel, access, database
     }
   };
 
+  const copyReport = async () => {
+    setCopying(true);
+    try {
+      const copy = await post<{ id: string }>(`/api/reports/${id}/copy`);
+      router.push(`/reports/${copy.id}`);
+    } catch (error) {
+      setProblem((error as Error).message);
+      setCopying(false);
+    }
+  };
+
   // Opening a report again asks the server, which knows how long answers may be kept.
   useEffect(() => forgetData, []);
 
@@ -294,6 +308,10 @@ export function Designer({ id, initial, revision, initialModel, access, database
             />
           ) : (
             <button type="button" className="icon-button" aria-label="Print or save as PDF" title="Print or save as PDF" onClick={() => window.print()}><Printer size={17} aria-hidden /></button>
+          )}
+          {database && (
+            // The server copies what is saved, so this waits for the latest changes.
+            <button type="button" className="icon-button" aria-label="Make a copy of this report" title="Make a copy of this report" disabled={copying || status !== "saved"} onClick={() => void copyReport()}><CopyPlus size={17} aria-hidden /></button>
           )}
           <button type="button" className="icon-button" aria-label={theme === "dark" ? "Use light colors" : "Use dark colors"} title={theme === "dark" ? "Use light colors" : "Use dark colors"} onClick={toggleTheme} suppressHydrationWarning>
             {theme === "dark" ? <Sun size={17} aria-hidden /> : <Moon size={17} aria-hidden />}

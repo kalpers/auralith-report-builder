@@ -10,7 +10,7 @@ import { difference, listed, who } from "@/modules/audit/words";
 import { ReportError } from "@/modules/query/formula";
 import { builtInName, findSource } from "@/modules/sources/sources";
 
-import { emptyDefinition, type ReportDefinition } from "./definition";
+import { emptyDefinition, REPORT_NAME_LENGTH, type ReportDefinition } from "./definition";
 
 const ownShare = (person: Person) => and(eq(reportShares.reportId, reports.id), eq(reportShares.userId, person.id));
 
@@ -57,12 +57,28 @@ export async function getReport(person: Person, id: string, needed: Access = "vi
   return { ...row.report, access };
 }
 
-export async function createReport(person: Person, name: string, dataSourceId: string | null, definition: ReportDefinition = emptyDefinition()) {
+const requireBuilder = (person: Person) => {
   if (!canBuild(person)) throw new HttpError(403, "Your account can view reports, but not make them.");
+};
+
+export async function createReport(person: Person, name: string, dataSourceId: string | null, definition: ReportDefinition = emptyDefinition()) {
+  requireBuilder(person);
   if (dataSourceId) await findSource(dataSourceId);
   else if (builtInName() === undefined) throw new ReportError("Choose the database this report gets its data from.");
   const [report] = await appDb().insert(reports).values({ name, definition, dataSourceId, ownerId: person.id }).returning({ id: reports.id });
   return report!.id;
+}
+
+/** Copies a report this person may open, as it was last saved. The copy is theirs, and shared with nobody. */
+export async function copyReport(person: Person, id: string) {
+  const { name, definition, dataSourceId } = await getReport(person, id);
+  requireBuilder(person);
+  const suffix = " copy";
+  const [copy] = await appDb()
+    .insert(reports)
+    .values({ name: `${name.slice(0, REPORT_NAME_LENGTH - suffix.length).trimEnd()}${suffix}`, definition, dataSourceId, ownerId: person.id })
+    .returning({ id: reports.id });
+  return copy!.id;
 }
 
 /** Saves over `revision`, and returns the new revision. */

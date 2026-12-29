@@ -123,6 +123,24 @@ describe("reports", () => {
     expect((await call(people.viewer.session, "POST", "reports", { name: "Mine", dataSourceId: null })).status).toBe(403);
   });
 
+  it("lets builders copy what they can open, as a private report of their own", async () => {
+    const copy = (name: keyof typeof people, id = report) => call(people[name].session, "POST", "reports/[id]/copy", undefined, id);
+    for (const [name, status] of [["admin", 404], ["stranger", 404], ["viewer", 403]] as const) expect((await copy(name)).status, name).toBe(status);
+    expect((await copy("reader", MISSING)).status).toBe(404);
+
+    const { status, json } = await copy("reader");
+    expect(status).toBe(200);
+    const [original] = await appDb().select().from(reports).where(eq(reports.id, report));
+    const [made] = await appDb().select().from(reports).where(eq(reports.id, json.id));
+    expect(made).toMatchObject({ name: "Shared copy", ownerId: people.reader.id, everyone: "none", revision: 1, definition: original!.definition, dataSourceId: original!.dataSourceId });
+    // The people the first report is shared with don't come along, and its owner doesn't either.
+    for (const name of ["owner", "editor", "viewer"] as const) expect((await call(people[name].session, "PUT", "reports/[id]", save, json.id)).status, name).toBe(404);
+    expect((await call(people.reader.session, "PUT", "reports/[id]", { ...save, revision: 1, name: "x".repeat(120) }, json.id)).status).toBe(200);
+    const again = await copy("reader", json.id);
+    const [long] = await appDb().select().from(reports).where(eq(reports.id, again.json.id));
+    expect(long!.name).toBe(`${"x".repeat(115)} copy`);
+  });
+
   it("gives reports from before accounts to the first administrator", async () => {
     const [old] = await appDb().select().from(reports).where(eq(reports.name, "From before accounts"));
     expect(old!.ownerId).toBe(people.admin.id);

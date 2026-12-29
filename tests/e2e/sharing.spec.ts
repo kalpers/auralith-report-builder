@@ -36,6 +36,7 @@ test("an invited viewer sees a report only once it is shared, and can't change i
   await expect(viewer.getByRole("region", { name: "Revenue", exact: true })).toContainText("$62.8M");
   await expect(viewer.getByRole("complementary", { name: "Fields" })).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: "Share" })).toHaveCount(0);
+  await expect(viewer.getByRole("button", { name: "Make a copy of this report" })).toHaveCount(0);
   await viewer.getByRole("button", { name: "Options for Revenue by region" }).click();
   await expect(viewer.getByRole("menuitem", { name: "Download as CSV" })).toBeVisible();
   await expect(viewer.getByRole("menuitem", { name: "Show the SQL" })).toHaveCount(0);
