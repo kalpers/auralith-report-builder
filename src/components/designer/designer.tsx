@@ -19,7 +19,7 @@ import {
 } from "@/modules/reports/definition";
 
 import { AskBar } from "./ask-bar";
-import { BuildPanel } from "./build-panel";
+import { BuildPanel, MOST_FILTERS } from "./build-panel";
 import { forgetData, post, refreshData } from "./data";
 import { ExplainDialog, MeasureDialog, SqlDialog } from "./dialogs";
 import { FieldList } from "./field-list";
@@ -188,7 +188,7 @@ export function Designer({ id, initial, revision, initialModel, access, database
     } else if (target.to === "filters" && from.kind === "field") {
       const field = toDimension(model, from.item);
       if (!field) return setProblem("Only fields can be filters, not totals.");
-      const add = (filters: Filter[]) => [...filters, newFilter(model, field)].slice(0, 20);
+      const add = (filters: Filter[]) => [...filters, newFilter(model, field)].slice(0, MOST_FILTERS);
       if (target.scope === "page") changePage((now) => ({ ...now, filters: add(now.filters) }));
       else if (chosen) changeVisual(chosen.id, (now) => ({ ...now, filters: add(now.filters) }));
     }
