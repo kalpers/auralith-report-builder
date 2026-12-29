@@ -7,15 +7,15 @@ import {
 
 import { findColumn, type Model } from "@/modules/model/types";
 import {
-  addToWell, changeType, choiceOf, dimensionLabel, isChart, isPivot, isShaded, showsTotals, shownDimensions, toDimension, valueLabel, visualTitle, wellsOf, type VisualChoice, type Well, type WellName,
+  addToWell, changeType, choiceOf, dimensionLabel, isChart, isPivot, isShaded, showsTotals, shownDimensions, valueLabel, visualTitle, wellsOf, type VisualChoice, type Well, type WellName,
 } from "@/modules/reports/build";
 import {
-  AGGREGATIONS, GRAINS, type Aggregation, type Filter, type Grain, type Measure, type Page, type Sort, type Source, type Visual,
+  AGGREGATIONS, GRAINS, type Aggregation, type Grain, type Measure, type Page, type Sort, type Source, type Visual,
 } from "@/modules/reports/definition";
 
 import { FieldPicker } from "./field-picker";
-import { FilterChoice, newFilter } from "./filter-choice";
-import { describeFilter, GRAIN_LABELS } from "./format";
+import { AddFilter, Filters } from "./filter-list";
+import { GRAIN_LABELS } from "./format";
 
 const TYPES: [VisualChoice, string, typeof Donut][] = [
   ["column", "Column chart", BarChart3],
@@ -43,9 +43,6 @@ type Props = {
   onPage: (change: (page: Page) => Page, key?: string) => void;
   onNew: (type: VisualChoice) => void;
 };
-
-/** Also the most the report format takes. */
-export const MOST_FILTERS = 20;
 
 function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -142,47 +139,6 @@ function WellBox({ well, visual, model, measures, onVisual }: { well: Well; visu
       </ul>
       {count > 0 && well.name === "category" && isChart(visual.type) && <p className="mt-1 text-xs text-muted">{well.hint}</p>}
       {count > well.max && <p className="mt-1 text-xs text-muted">{well.max ? `Only the first ${well.max === 1 ? "one is" : `${well.max} are`} used here.` : "These aren't used: the rows already have every field a pivot table can have."}</p>}
-    </div>
-  );
-}
-
-function AddFilter({ on, filters, model, onChange }: { on: string; filters: Filter[]; model: Model; onChange: (filters: Filter[]) => void }) {
-  return (
-    <FieldPicker
-      label={`Add a filter on this ${on}`} model={model} disabled={filters.length >= MOST_FILTERS}
-      onPick={(item) => {
-        const field = toDimension(model, item);
-        if (field) onChange([...filters, newFilter(model, field)]);
-      }}
-    />
-  );
-}
-
-function Filters({ to, filters, model, source, onChange }: { to: "visual" | "page"; filters: Filter[]; model: Model; source: Source; onChange: (filters: Filter[], key?: string) => void }) {
-  const { setNodeRef, isOver, active } = useDroppable({ id: `filters:${to}`, data: { to: "filters", scope: to } });
-  const dragging = active?.data.current?.kind === "field" && active.data.current.item.kind === "column";
-  return (
-    <div ref={setNodeRef} className={`min-h-9 space-y-1.5 rounded-md border border-dashed p-1 ${isOver ? "border-accent bg-accent-soft" : dragging ? "border-accent" : "border-control/50"}`}>
-      {filters.map((filter, i) => {
-        const label = dimensionLabel(model, filter.field);
-        return (
-          <details key={`${i}:${filter.field.table}.${filter.field.column}`} open={filters.length === 1 || undefined} className="rounded-md border border-line bg-raised">
-            <summary className="flex items-center gap-1 py-0.5 pr-0.5 pl-2 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate">{label}</span>
-                <span className="block truncate text-xs text-muted">{describeFilter(model, filter)}</span>
-              </span>
-              <button type="button" className="icon-button h-6 w-6" aria-label={`Remove the ${label} filter`} onClick={() => onChange(filters.filter((_, at) => at !== i))}>
-                <X size={13} aria-hidden />
-              </button>
-            </summary>
-            <div className="flex max-h-56 flex-col border-t border-line p-2">
-              <FilterChoice source={source} model={model} filter={filter} onChange={(next) => onChange(filters.map((item, at) => (at === i ? next : item)), `filter:${to}:${i}`)} />
-            </div>
-          </details>
-        );
-      })}
-      {!filters.length && <p className="px-1.5 py-1 text-xs text-muted">Drop or add a field to filter by it</p>}
     </div>
   );
 }

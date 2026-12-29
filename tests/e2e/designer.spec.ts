@@ -103,3 +103,45 @@ test("chooses fields and a filter from a searchable list, with the keyboard", as
   await expect(page.getByRole("button", { name: "Remove the Channel filter" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: /Saved|Saving/ })).toHaveText("Saved");
 });
+
+test("filters by a group where one match is enough", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "New report" }).click();
+  await page.getByRole("button", { name: "Table", exact: true }).click();
+  const search = page.getByRole("combobox", { name: "Find a field to add" });
+  const pick = async (button: string, field: string) => {
+    await page.getByRole("button", { name: button }).click();
+    await search.fill(field);
+    await page.keyboard.press("Enter");
+  };
+  await pick("Add a field to Columns", "region");
+  await pick("Add a field to Columns", "channel");
+  await pick("Add a field to Values", "rows orders");
+  const rows = page.locator("[data-visual]").locator("tbody tr");
+  await expect(rows).toHaveCount(12);
+
+  await page.getByRole("button", { name: 'Add "any of these" to this visual' }).click();
+  const group = page.getByRole("group", { name: "Any of these" });
+  await pick("Add a filter to this group", "region");
+  await group.getByRole("checkbox", { name: "West" }).check();
+  await expect(rows).toHaveCount(3);
+  // The second field changes nothing until something is chosen.
+  const fields = page.getByRole("complementary", { name: "Fields" });
+  await fields.getByText("Channels", { exact: true }).click();
+  await drag(page, fields.getByRole("button", { name: "Channel", exact: true }), group.getByText("Add another field"));
+  await expect(group.getByText("Not used until you choose")).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await group.getByText("Channel", { exact: true }).click();
+  await group.getByRole("checkbox", { name: "Online" }).check();
+  await expect(rows).toHaveCount(6);
+
+  // It is saved with the report.
+  await expect(page.getByRole("status").filter({ hasText: /Saved|Saving/ })).toHaveText("Saved");
+  await page.reload();
+  await expect(rows).toHaveCount(6);
+  await rows.first().click();
+  await group.getByRole("button", { name: "Remove the Region filter" }).click();
+  await expect(rows).toHaveCount(4);
+  await page.getByRole("button", { name: "Remove this group" }).click();
+  await expect(rows).toHaveCount(12);
+});

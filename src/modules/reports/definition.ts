@@ -43,6 +43,16 @@ export const filterSchema = z.object({
 });
 export type Filter = z.infer<typeof filterSchema>;
 
+/** The most conditions in one list, and in one group. */
+export const MOST_FILTERS = 20;
+
+/** Filters where one match is enough. In a list of conditions, all of them have to hold. */
+export const anyOfSchema = z.object({ any: z.array(filterSchema).max(MOST_FILTERS) });
+export type AnyOf = z.infer<typeof anyOfSchema>;
+
+export const conditionSchema = z.union([filterSchema, anyOfSchema]);
+export type Condition = z.infer<typeof conditionSchema>;
+
 export const measureSchema = z.object({
   id,
   name: z.string().trim().min(1).max(80).regex(/^[^[\]]+$/, "Names can't contain square brackets"),
@@ -71,7 +81,7 @@ export const visualSchema = z.object({
   /** Legend, or matrix columns. Charts use only the first. */
   series: z.array(dimensionSchema).max(MOST_DIMENSIONS),
   values: z.array(valueSchema).max(8),
-  filters: z.array(filterSchema).max(20),
+  filters: z.array(conditionSchema).max(MOST_FILTERS),
   sort: z.enum(SORTS),
   topN: z.number().int().min(1).max(1000).optional(),
   stacked: z.boolean(),
@@ -87,7 +97,7 @@ export const pageSchema = z.object({
   id,
   name: z.string().min(1).max(80),
   visuals: z.array(visualSchema).max(60),
-  filters: z.array(filterSchema).max(20),
+  filters: z.array(conditionSchema).max(MOST_FILTERS),
 });
 export type Page = z.infer<typeof pageSchema>;
 
@@ -104,7 +114,7 @@ export const reportNameSchema = z.string().trim().min(1).max(REPORT_NAME_LENGTH)
 export const querySchema = z.object({
   dimensions: z.array(dimensionSchema).max(MOST_DIMENSIONS),
   values: z.array(valueSchema).max(8),
-  filters: z.array(filterSchema).max(80),
+  filters: z.array(conditionSchema).max(80),
   measures: z.array(measureSchema).max(200),
   sort: z.enum(["category", "value_desc", "value_asc"]),
   limit: z.number().int().min(1).max(10_000),

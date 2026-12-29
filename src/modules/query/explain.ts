@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { findColumn, offeredTables, reachableFrom } from "@/modules/model/types";
-import { dimensionSchema, filterSchema, maxAgeSchema, measureSchema, sourceSchema, valueSchema, type Dimension, type Filter, type Grain } from "@/modules/reports/definition";
+import { conditionSchema, dimensionSchema, maxAgeSchema, measureSchema, sourceSchema, valueSchema, type Condition, type Dimension, type Grain } from "@/modules/reports/definition";
 
 import { valueExpression } from "./compile";
 import { aggregates, baseTable, isAdditive, ReportError } from "./formula";
@@ -11,7 +11,7 @@ export const explainSchema = z.object({
   value: valueSchema,
   field: dimensionSchema,
   period: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  filters: z.array(filterSchema).max(80),
+  filters: z.array(conditionSchema).max(80),
   measures: z.array(measureSchema).max(200),
   source: sourceSchema,
   maxAge: maxAgeSchema,
@@ -62,7 +62,7 @@ export async function explain(person: { id: string }, sourceId: string | null, i
   if (findColumn(model, field.table, field.column)?.type !== "date") throw new ReportError("Choose a point in time, such as a month, to explain.");
 
   const before = previousPeriod(period, field.grain ?? "day");
-  const filters: Filter[] = [...input.filters, { field, test: { op: "in", values: [before, period] } }];
+  const filters: Condition[] = [...input.filters, { field, test: { op: "in", values: [before, period] } }];
   const reaches = aggregates(expression).map((aggregate) => reachableFrom(model, baseTable(model, aggregate)));
   const candidates = offeredTables(model)
     .filter((table) => table.key !== field.table && reaches.every((reach) => reach.has(table.key)))

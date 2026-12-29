@@ -13,13 +13,13 @@ import { flushSync } from "react-dom";
 import { LogoGlyph } from "@/components/logo";
 import type { Access } from "@/modules/accounts/roles";
 import type { Model } from "@/modules/model/types";
-import { activeFilters, addField, addToWell, newVisual, toDimension, visualFromField, type FieldItem, type VisualChoice, type WellName } from "@/modules/reports/build";
+import { activeFilters, addField, addFilter, addToWell, newVisual, toDimension, visualFromField, type FieldItem, type VisualChoice, type WellName } from "@/modules/reports/build";
 import {
-  emptyPage, newId, PAGE_HEIGHT, PAGE_WIDTH, type Filter, type Measure, type Page, type ReportDefinition, type Source, type Visual,
+  emptyPage, newId, PAGE_HEIGHT, PAGE_WIDTH, type Condition, type Filter, type Measure, type Page, type ReportDefinition, type Source, type Visual,
 } from "@/modules/reports/definition";
 
 import { AskBar } from "./ask-bar";
-import { BuildPanel, MOST_FILTERS } from "./build-panel";
+import { BuildPanel } from "./build-panel";
 import { forgetData, post, refreshData } from "./data";
 import { ExplainDialog, MeasureDialog, SqlDialog } from "./dialogs";
 import { FieldList } from "./field-list";
@@ -38,15 +38,16 @@ type Dragged =
   | { kind: "field"; item: FieldItem; label: string }
   | { kind: "chip"; well: WellName; index: number; label: string }
   | { kind: "type"; type: VisualChoice; label: string };
-type Target = { to: "canvas" } | { to: "visual"; id: string; order: number } | { to: "well"; well: WellName } | { to: "filters"; scope: "visual" | "page" };
+type Target = { to: "canvas" } | { to: "visual"; id: string; order: number } | { to: "well"; well: WellName } | { to: "filters"; scope: "visual" | "page"; group?: number };
 type Open = { kind: "share" } | { kind: "measure"; measure?: Measure } | { kind: "sql" | "explain"; id: string };
 
-/** Wells and filter lists first, then the visual on top, then the page. */
+/** Wells and filter lists first, with a group before the list it is in, then the visual on top, then the page. */
 const collide: CollisionDetection = (args) => {
   const rank = (id: string | number) => {
     const target = args.droppableContainers.find((item) => item.id === id)?.data.current as Target | undefined;
     if (target?.to === "canvas") return -1;
-    return target?.to === "visual" ? target.order : 1e6;
+    if (target?.to === "visual") return target.order;
+    return target?.to === "filters" && target.group !== undefined ? 1e6 + 1 : 1e6;
   };
   return pointerWithin(args).sort((a, b) => rank(b.id) - rank(a.id));
 };
@@ -155,7 +156,7 @@ export function Designer({ id, initial, revision, initialModel, access, database
   };
 
   /** What the rest of the page asks this visual to leave out. */
-  const filtersOn = (on: Page, visual?: Visual): Filter[] => {
+  const filtersOn = (on: Page, visual?: Visual): Condition[] => {
     const others = on.visuals.filter((item) => item.id !== visual?.id);
     return activeFilters([
       ...on.filters,
@@ -188,7 +189,7 @@ export function Designer({ id, initial, revision, initialModel, access, database
     } else if (target.to === "filters" && from.kind === "field") {
       const field = toDimension(model, from.item);
       if (!field) return setProblem("Only fields can be filters, not totals.");
-      const add = (filters: Filter[]) => [...filters, newFilter(model, field)].slice(0, MOST_FILTERS);
+      const add = (filters: Condition[]) => addFilter(filters, newFilter(model, field), target.group);
       if (target.scope === "page") changePage((now) => ({ ...now, filters: add(now.filters) }));
       else if (chosen) changeVisual(chosen.id, (now) => ({ ...now, filters: add(now.filters) }));
     }

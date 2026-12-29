@@ -4,7 +4,7 @@ import { env } from "@/config/env";
 import { appDb, closeConnections, dataSql } from "@/db";
 import { rowRules, tableLinks, users } from "@/db/schema";
 import { runQuery } from "@/modules/query/run";
-import type { Dimension, QuerySpec, Value } from "@/modules/reports/definition";
+import type { Condition, Dimension, QuerySpec, Value } from "@/modules/reports/definition";
 import { sampleMeasures } from "@/modules/reports/sample";
 import { addLink, listLinks, removeLink } from "@/modules/sources/links";
 import { addRule, changeRule, removeRule, rulesFor } from "@/modules/sources/row-rules";
@@ -80,6 +80,29 @@ describe("numbers", () => {
     expect(await ask({ dimensions: [region], filters: [{ field: region, test: { op: "not_in", values: ["West"] } }] })).toEqual([]);
     const [hand] = await dataSql()`select count(*)::int as n from sales.customers c join sales.regions r on r.id = c.region_id where r.region = 'West'`;
     expect(await ask({ dimensions: [{ table: "sales.customers", column: "id" }] })).toHaveLength(hand!.n);
+  });
+
+  it("can't be widened by a group where one match is enough", async () => {
+    await limit();
+    const filters: Condition[] = [{ any: [{ field: region, test: { op: "in", values: ["North"] } }, { field: channel, test: { op: "in", values: ["Online"] } }] }];
+    const [hand] = await dataSql()`
+      select count(*)::int as n from sales.orders o join sales.channels h on h.id = o.channel_id
+      join sales.customers c on c.id = o.customer_id join sales.regions r on r.id = c.region_id where r.region = 'West' and h.channel = 'Online'`;
+    expect(await ask({ dimensions: [region], values: [rows("sales.orders")], filters })).toEqual([["West", hand!.n]]);
+  });
+
+  it("find blanks in a group, in either field", async () => {
+    const [rating, topic] = [{ table: "support.tickets", column: "rating" }, { table: "support.tickets", column: "priority" }];
+    const database = await openSource(support);
+    const [[priority]] = (await database.read("select min(priority) from support.tickets")) as [[string]];
+    const [hand] = await database.read("select count(*)::int from support.tickets where rating is null or priority = $1", [priority]);
+    const [other] = await database.read("select count(*)::int from support.tickets where rating = 1 or priority = $1", [priority]);
+    const either = async (value: string | null) => Number((await ask({
+      values: [rows("support.tickets")], filters: [{ any: [{ field: rating, test: { op: "in", values: [value] } }, { field: topic, test: { op: "in", values: [priority] } }] }],
+    }, sam, support))[0]![0]);
+    expect(await either(null)).toBe(hand![0]);
+    expect(await either("1")).toBe(other![0]);
+    expect(hand![0]).not.toBe(other![0]);
   });
 
   it("fit all of a person's rules at once", async () => {

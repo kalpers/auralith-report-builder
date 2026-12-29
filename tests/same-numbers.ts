@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { explain } from "@/modules/query/explain";
 import { getModel, runQuery, type Cell } from "@/modules/query/run";
-import { GRAINS, type Dimension, type Filter, type Measure, type QuerySpec, type Value } from "@/modules/reports/definition";
+import { GRAINS, type Condition, type Dimension, type Filter, type Measure, type QuerySpec, type Value } from "@/modules/reports/definition";
 import { sampleMeasures } from "@/modules/reports/sample";
 
 /** Asks another kind of database the same questions as the PostgreSQL sample. Both must hold the same data. */
@@ -86,9 +86,14 @@ export const giveTheSameNumbers = (other: () => string, capitals = false) => des
       { field: day, test: { op: "range", min: "2026-01-30", max: "2026-02-02" } }, { field: field("sales.calendar.date", "weekday"), test: { op: "in", values: ["7"] } },
       { field: month, test: { op: "in", values: ["2026-03-01"] } },
     ];
-    for (const filter of filters) {
-      const [mine, theirs] = await Promise.all([other(), null].map((source) => askBoth(source, { dimensions: [region], values: [measure("revenue"), measure("orders")], filters: [filter] })));
-      expectSame(mine!.rows, theirs!.rows, JSON.stringify(filter));
+    const [customer, returned, quantity, days] = [filters[5]!, filters[7]!, filters[8]!, filters[11]!];
+    const conditions: Condition[][] = [
+      ...filters.map((filter) => [filter]),
+      [{ any: [filters[0]!, customer] }], [{ any: [returned, days, filters[1]!] }], [{ any: [quantity, filters[10]!] }, { any: [days, filters[13]!] }], [{ any: [filters[2]!, returned] }, filters[0]!], [{ any: filters }],
+    ];
+    for (const filters of conditions) {
+      const [mine, theirs] = await Promise.all([other(), null].map((source) => askBoth(source, { dimensions: [region], values: [measure("revenue"), measure("orders")], filters })));
+      expectSame(mine!.rows, theirs!.rows, JSON.stringify(filters));
     }
   });
 

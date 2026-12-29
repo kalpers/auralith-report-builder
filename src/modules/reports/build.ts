@@ -1,7 +1,7 @@
 import { findColumn, findTable, type Model } from "@/modules/model/types";
 
 import {
-  MOST_DIMENSIONS, newId, type Dimension, type Filter, type Measure, type QuerySpec, type Value, type Visual, type VisualType,
+  MOST_DIMENSIONS, MOST_FILTERS, newId, type AnyOf, type Condition, type Dimension, type Filter, type Measure, type QuerySpec, type Value, type Visual, type VisualType,
 } from "./definition";
 
 /** Something that can be dragged from the field list. */
@@ -167,12 +167,33 @@ export function visualFromField(model: Model, item: FieldItem, at: { x: number; 
   return addField(model, newVisual(isNumeric(model, item) ? "card" : "table", at), item);
 }
 
-/** Leaves out filters with nothing chosen yet. They mean "everything". */
-export const activeFilters = (filters: Filter[]) =>
-  filters.filter(({ test }) => {
-    if (test.op === "range") return Boolean(test.min || test.max);
-    return test.op === "contains" ? test.text !== "" : test.values.length > 0;
+export const isGroup = (condition: Condition): condition is AnyOf => "any" in condition;
+
+/** Every filter in a list, also those in groups. */
+export const filtersIn = (conditions: Condition[]): Filter[] => conditions.flatMap((item) => (isGroup(item) ? item.any : [item]));
+
+/** Whether anything is chosen yet. */
+export function isActive({ test }: Filter) {
+  if (test.op === "range") return Boolean(test.min || test.max);
+  return test.op === "contains" ? test.text !== "" : test.values.length > 0;
+}
+
+/**
+ * Leaves out filters with nothing chosen yet. On their own they mean "everything", but in a group
+ * that would let every row through, so there they don't count until something is chosen.
+ */
+export const activeFilters = (conditions: Condition[]): Condition[] =>
+  conditions.flatMap((item): Condition[] => {
+    if (!isGroup(item)) return isActive(item) ? [item] : [];
+    const any = item.any.filter(isActive);
+    return any.length ? [{ any }] : [];
   });
+
+/** Adds a filter to a list, or to the group at a place in it. A full one stays as it is. */
+export function addFilter(conditions: Condition[], filter: Filter, group?: number): Condition[] {
+  if (group === undefined) return conditions.length < MOST_FILTERS ? [...conditions, filter] : conditions;
+  return conditions.map((item, i) => (i === group && isGroup(item) && item.any.length < MOST_FILTERS ? { any: [...item.any, filter] } : item));
+}
 
 /** A visual's state while someone looks at it. None of it is saved. */
 export type DrillPath = Filter[];
@@ -219,7 +240,7 @@ export function missing(visual: Visual): string | undefined {
 }
 
 export function visualQuery(
-  model: Model, visual: Visual, drill: DrillPath, filters: Filter[], measures: Measure[],
+  model: Model, visual: Visual, drill: DrillPath, filters: Condition[], measures: Measure[],
 ): QuerySpec | undefined {
   if (missing(visual) || visual.type === "text") return undefined;
   const dimensions = shownDimensions(visual, drill);

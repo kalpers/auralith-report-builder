@@ -224,6 +224,28 @@ describe("what a viewer can read", () => {
     expect(Number(one.json.rows[0][0])).toBeCloseTo(Number(hand!.revenue), 2);
   });
 
+  it("always gets the saved groups of filters, and can't send its own", async () => {
+    const online: Filter = { field: { table: "sales.channels", column: "channel" }, test: { op: "in", values: ["Online"] } };
+    const unfinished: Filter = { field: online.field, test: { op: "in", values: [] } };
+    const card: Visual = { ...visual, id: "card", type: "card", category: [], series: [], values: [revenue], filters: [{ any: [west, online, unfinished] }] };
+    const own: ReportDefinition = { ...definition, pages: [{ ...page, filters: [], visuals: [...page.visuals, card] }] };
+    const { json } = await call(people.owner.session, "POST", "reports", { name: "Either", dataSourceId: null });
+    expect((await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "Either", definition: own }, json.id)).status).toBe(200);
+    await call(people.owner.session, "PUT", "reports/[id]/shares", { everyone: "view", shares: [] }, json.id);
+    const part = (filters: object[]) => ask(spec({ dimensions: [], values: [revenue], filters, source: { reportId: json.id, pageId: page.id, visualId: "card" } }));
+    const [hand] = await dataSql()`
+      select sum(i.quantity * i.unit_price * (1 - i.discount))::float8 as revenue from sales.order_items i
+      join sales.orders o on o.id = i.order_id join sales.channels h on h.id = o.channel_id join sales.customers c on c.id = o.customer_id
+      join sales.regions r on r.id = c.region_id where r.region = 'West' or h.channel = 'Online' `;
+    // Left out, or sent along as the designer does.
+    for (const filters of [[], [{ any: [west, online] }]]) {
+      const { status, json: answer } = await part(filters);
+      expect(status).toBe(200);
+      expect(Number(answer.rows[0][0])).toBeCloseTo(Number(hand!.revenue), 2);
+    }
+    for (const any of [[west], [], [{ field: { table: "sales.customers", column: "name" }, test: { op: "contains", text: "a" } }]]) expect((await part([{ any }])).status).toBe(403);
+  });
+
   it("gets the data of the report's own database, without learning which one that is", async () => {
     const reader = new URL(env().DATA_DATABASE_URL!);
     const added = await call(people.admin.session, "POST", "data-sources", {
