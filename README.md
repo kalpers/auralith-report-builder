@@ -199,6 +199,8 @@ An unexpected error shows the person a code. Search for that code in `logs/error
 
 New reports are private. The owner can share one with people or with everyone, to view or to edit. Only the owner can share or delete it.
 
+Builders can copy any report they can open. The copy is private and theirs, and stays when the first report changes, is deleted or is no longer shared with them.
+
 Viewers are held to the report by the server. A query has to name a saved visual, can only use its fields and values, and always gets the saved filters. Two things to know: viewers can combine any fields on the same page, and the report they receive includes its filter values and measure formulas. Don't hide secrets in those.
 
 ## What it does

@@ -98,7 +98,8 @@ export const definitionSchema = z.object({
 });
 export type ReportDefinition = z.infer<typeof definitionSchema>;
 
-export const reportNameSchema = z.string().trim().min(1).max(120);
+export const REPORT_NAME_LENGTH = 120;
+export const reportNameSchema = z.string().trim().min(1).max(REPORT_NAME_LENGTH);
 
 export const querySchema = z.object({
   dimensions: z.array(dimensionSchema).max(MOST_DIMENSIONS),

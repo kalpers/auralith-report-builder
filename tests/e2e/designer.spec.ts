@@ -39,3 +39,21 @@ test("builds a visual by dragging, moves a field between boxes, and keeps it", a
   await visual.click();
   await expect(axis).toContainText("Channel");
 });
+
+test("copies a report from the list and from the report itself", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "New report" }).click();
+  const name = page.getByLabel("Report name");
+  await name.fill("Copy me");
+  await name.press("Enter");
+  const copy = page.getByRole("button", { name: "Make a copy of this report" });
+  // It waits until the new name is saved.
+  await copy.click();
+  await expect(name).toHaveValue("Copy me copy");
+
+  await page.getByRole("link", { name: "All reports" }).click();
+  await page.getByRole("button", { name: "Copy Copy me copy", exact: true }).click();
+  await expect(name).toHaveValue("Copy me copy copy");
+  await page.getByRole("link", { name: "All reports" }).click();
+  await expect(page.getByRole("link", { name: /^Copy me/ })).toHaveCount(3);
+});

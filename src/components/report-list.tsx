@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
+import { CopyPlus, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -39,6 +39,11 @@ export function ReportList({ reports, databases, builder, admin }: Props) {
   const create = () =>
     run(async () => {
       const { id } = await post<{ id: string }>("/api/reports", { name: "Untitled report", dataSourceId: databaseId || null });
+      router.push(`/reports/${id}`);
+    });
+  const copy = (report: Item) =>
+    run(async () => {
+      const { id } = await post<{ id: string }>(`/api/reports/${report.id}/copy`);
       router.push(`/reports/${id}`);
     });
   const remove = (report: Item) => {
@@ -90,6 +95,11 @@ export function ReportList({ reports, databases, builder, admin }: Props) {
                   {report.owner && `. Shared by ${report.owner}`}
                 </span>
               </Link>
+              {builder && (
+                <button type="button" className="icon-button" aria-label={`Copy ${report.name}`} title="Make a copy" onClick={() => copy(report)} disabled={busy}>
+                  <CopyPlus size={16} aria-hidden />
+                </button>
+              )}
               {report.access === "owner" && (
                 <button type="button" className="icon-button" aria-label={`Delete ${report.name}`} onClick={() => remove(report)} disabled={busy}>
                   <Trash2 size={16} aria-hidden />
