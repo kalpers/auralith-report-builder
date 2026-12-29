@@ -7,13 +7,14 @@ import {
 
 import { findColumn, type Model } from "@/modules/model/types";
 import {
-  changeType, choiceOf, dimensionLabel, isChart, isPivot, isShaded, showsTotals, shownDimensions, valueLabel, visualTitle, wellsOf, type VisualChoice, type Well, type WellName,
+  addToWell, changeType, choiceOf, dimensionLabel, isChart, isPivot, isShaded, showsTotals, shownDimensions, toDimension, valueLabel, visualTitle, wellsOf, type VisualChoice, type Well, type WellName,
 } from "@/modules/reports/build";
 import {
   AGGREGATIONS, GRAINS, type Aggregation, type Filter, type Grain, type Measure, type Page, type Sort, type Source, type Visual,
 } from "@/modules/reports/definition";
 
-import { FilterChoice } from "./filter-choice";
+import { FieldPicker } from "./field-picker";
+import { FilterChoice, newFilter } from "./filter-choice";
 import { describeFilter, GRAIN_LABELS } from "./format";
 
 const TYPES: [VisualChoice, string, typeof Donut][] = [
@@ -43,10 +44,16 @@ type Props = {
   onNew: (type: VisualChoice) => void;
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** Also the most the report format takes. */
+export const MOST_FILTERS = 20;
+
+function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="border-b border-line px-4 py-3">
-      <h3 className="heading mb-2">{title}</h3>
+      <div className="mb-2 flex min-h-6 items-center justify-between">
+        <h3 className="heading">{title}</h3>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -88,7 +95,15 @@ function WellBox({ well, visual, model, measures, onVisual }: { well: Well; visu
   const count = visual[well.name].length;
   return (
     <div className="mb-3 last:mb-0">
-      <h4 className="mb-1 text-xs font-medium">{well.label}</h4>
+      <div className="mb-1 flex items-center justify-between">
+        <h4 className="text-xs font-medium">{well.label}</h4>
+        <FieldPicker
+          label={`${count > 0 && count >= well.max ? "Replace the last field in" : "Add a field to"} ${well.label}`}
+          model={model} measures={well.name === "values" ? measures : undefined} disabled={well.max < 1}
+          isUsed={(item) => addToWell(model, visual, well.name, item)[well.name] === visual[well.name]}
+          onPick={(item) => onVisual((now) => addToWell(model, now, well.name, item))}
+        />
+      </div>
       <ul ref={setNodeRef} aria-label={well.label} className={`min-h-9 space-y-1 rounded-md border border-dashed p-1 ${isOver ? "border-accent bg-accent-soft" : dragging ? "border-accent" : "border-control/50"}`}>
         {well.name === "values"
           ? visual.values.map((value, i) => {
@@ -131,6 +146,18 @@ function WellBox({ well, visual, model, measures, onVisual }: { well: Well; visu
   );
 }
 
+function AddFilter({ on, filters, model, onChange }: { on: string; filters: Filter[]; model: Model; onChange: (filters: Filter[]) => void }) {
+  return (
+    <FieldPicker
+      label={`Add a filter on this ${on}`} model={model} disabled={filters.length >= MOST_FILTERS}
+      onPick={(item) => {
+        const field = toDimension(model, item);
+        if (field) onChange([...filters, newFilter(model, field)]);
+      }}
+    />
+  );
+}
+
 function Filters({ to, filters, model, source, onChange }: { to: "visual" | "page"; filters: Filter[]; model: Model; source: Source; onChange: (filters: Filter[], key?: string) => void }) {
   const { setNodeRef, isOver, active } = useDroppable({ id: `filters:${to}`, data: { to: "filters", scope: to } });
   const dragging = active?.data.current?.kind === "field" && active.data.current.item.kind === "column";
@@ -155,7 +182,7 @@ function Filters({ to, filters, model, source, onChange }: { to: "visual" | "pag
           </details>
         );
       })}
-      {!filters.length && <p className="px-1.5 py-1 text-xs text-muted">Drop a field to filter by it</p>}
+      {!filters.length && <p className="px-1.5 py-1 text-xs text-muted">Drop or add a field to filter by it</p>}
     </div>
   );
 }
@@ -163,7 +190,7 @@ function Filters({ to, filters, model, source, onChange }: { to: "visual" | "pag
 export function BuildPanel({ model, measures, source, page, visual, onVisual, onPage, onNew }: Props) {
   const charted = visual && isChart(visual.type);
   const pageFilters = (
-    <Section title="Filters on this page">
+    <Section title="Filters on this page" action={<AddFilter on="page" filters={page.filters} model={model} onChange={(filters) => onPage((now) => ({ ...now, filters }))} />}>
       <Filters to="page" source={source} filters={page.filters} model={model} onChange={(filters, key) => onPage((now) => ({ ...now, filters }), key)} />
     </Section>
   );
@@ -182,7 +209,7 @@ export function BuildPanel({ model, measures, source, page, visual, onVisual, on
 
       {!visual && (
         <>
-          <p className="border-b border-line px-4 py-3 text-sm text-muted">Drag a field onto the page to start a visual. Drop it on a visual to add to it. Click a visual to change it.</p>
+          <p className="border-b border-line px-4 py-3 text-sm text-muted">Drag a field onto the page to start a visual. Drop it on a visual to add to it. Click a visual to change it, or to choose its fields from a list.</p>
           {pageFilters}
         </>
       )}
@@ -251,7 +278,7 @@ export function BuildPanel({ model, measures, source, page, visual, onVisual, on
             </Section>
           )}
           {visual.type !== "text" && visual.type !== "slicer" && (
-            <Section title="Filters on this visual">
+            <Section title="Filters on this visual" action={<AddFilter on="visual" filters={visual.filters} model={model} onChange={(filters) => onVisual((now) => ({ ...now, filters }))} />}>
               <Filters to="visual" source={source} filters={visual.filters} model={model} onChange={(filters, key) => onVisual((now) => ({ ...now, filters }), key && `${key}:${visual.id}`)} />
             </Section>
           )}

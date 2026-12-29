@@ -57,3 +57,49 @@ test("copies a report from the list and from the report itself", async ({ page }
   await page.getByRole("link", { name: "All reports" }).click();
   await expect(page.getByRole("link", { name: /^Copy me/ })).toHaveCount(3);
 });
+
+test("chooses fields and a filter from a searchable list, with the keyboard", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "New report" }).click();
+  await page.getByRole("button", { name: "Bar chart", exact: true }).click();
+  const search = page.getByRole("combobox", { name: "Find a field to add" });
+  const option = (name: string) => page.getByRole("option", { name, exact: true });
+  const list = (name: string) => page.getByRole("list", { name, exact: true });
+
+  const add = page.getByRole("button", { name: "Add a field to Axis" });
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(search).toBeFocused();
+  await expect(option("Number of rows")).toHaveCount(0);
+  await search.fill("regions");
+  // The ID comes up in a search, but isn't where it starts.
+  await expect(option("ID")).toBeVisible();
+  await expect(option("Region")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(option("Country")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Enter");
+  await expect(search).toHaveCount(0);
+  await expect(add).toBeFocused();
+  await expect(list("Axis")).toContainText("Region");
+
+  // A field that is there already can't be added twice, and Escape leaves everything as it was.
+  await page.keyboard.press("Enter");
+  await search.fill("regions region");
+  await expect(page.getByRole("option", { name: "Region Already here" })).toHaveAttribute("aria-disabled", "true");
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
+  await expect(page.locator("[data-visual]")).toHaveCount(1);
+
+  await page.getByRole("button", { name: "Add a field to Values" }).click();
+  await search.fill("rows orders");
+  await option("Number of rows").click();
+  await expect(list("Values")).toContainText("Number of orders");
+  await expect(page.locator("[data-visual]").getByRole("img").first()).toContainText("West");
+
+  await page.getByRole("button", { name: "Add a filter on this visual" }).click();
+  await search.fill("channel");
+  await option("Channel").first().click();
+  await expect(page.getByRole("button", { name: "Remove the Channel filter" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: /Saved|Saving/ })).toHaveText("Saved");
+});
