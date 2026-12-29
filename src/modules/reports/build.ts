@@ -1,7 +1,7 @@
 import { findColumn, findTable, type Model } from "@/modules/model/types";
 
 import {
-  newId, type Dimension, type Filter, type Measure, type QuerySpec, type Value, type Visual, type VisualType,
+  MOST_DIMENSIONS, newId, type Dimension, type Filter, type Measure, type QuerySpec, type Value, type Visual, type VisualType,
 } from "./definition";
 
 /** Something that can be dragged from the field list. */
@@ -20,7 +20,7 @@ const chart: Well[] = [
   { name: "series", label: "Legend", hint: "Splits the first value by color", max: 1 },
 ];
 
-export const WELLS: Record<VisualType, Well[]> = {
+const WELLS: Record<VisualType, Well[]> = {
   column: chart,
   bar: chart,
   line: chart,
@@ -39,21 +39,57 @@ export const WELLS: Record<VisualType, Well[]> = {
     { name: "values", label: "Values", hint: "Numbers for each row", max: 8 },
   ],
   matrix: [
-    { name: "category", label: "Rows", hint: "Fields down the side", max: 3 },
-    { name: "series", label: "Columns", hint: "A field across the top", max: 1 },
-    { name: "values", label: "Value", hint: "One number for each cell", max: 1 },
+    { name: "category", label: "Rows", hint: "Fields down the side", max: 5 },
+    { name: "series", label: "Columns", hint: "Fields across the top", max: 4 },
+    { name: "values", label: "Values", hint: "Numbers for each cell", max: 8 },
   ],
   slicer: [{ name: "category", label: "Field", hint: "What people filter by", max: 1 }],
   text: [],
 };
 
+/** A matrix that gives each row field its own column. */
+export const isPivot = (visual: Pick<Visual, "type" | "layout">) => visual.type === "matrix" && visual.layout === "flat";
+
+/** The boxes for a visual's fields. In a pivot table, rows and columns share one limit. */
+export function wellsOf(visual: Visual): Well[] {
+  if (!isPivot(visual)) return WELLS[visual.type];
+  const rows = Math.min(visual.category.length, MOST_DIMENSIONS);
+  const columns = MOST_DIMENSIONS - rows;
+  return WELLS.matrix.map((well) => {
+    if (well.name === "category") return { ...well, max: Math.max(rows, MOST_DIMENSIONS - visual.series.length) };
+    if (well.name === "series") return { ...well, max: columns, hint: columns ? well.hint : "The rows already use every field a pivot table can have" };
+    return well;
+  });
+}
+
+const mostOf = (visual: Visual, name: WellName) => wellsOf(visual).find((well) => well.name === name)?.max;
+
+export const showsTotals = (visual: Visual) => visual.totals ?? !isPivot(visual);
+export const isShaded = (visual: Visual) => visual.shaded ?? !isPivot(visual);
+
+/** What people choose from. A pivot table is a matrix with another layout, so it keeps everything when switching. */
+export type VisualChoice = VisualType | "pivot";
+
+export const choiceOf = (visual: Visual): VisualChoice => (isPivot(visual) ? "pivot" : visual.type);
+
+export function changeType(visual: Visual, choice: VisualChoice): Visual {
+  if (choice === choiceOf(visual)) return visual;
+  // Each layout starts with its own look.
+  const rest = { ...visual };
+  delete rest.layout;
+  delete rest.totals;
+  delete rest.shaded;
+  return choice === "pivot" ? { ...rest, type: "matrix", layout: "flat" } : { ...rest, type: choice };
+}
+
 export const isChart = (type: VisualType) => ["column", "bar", "line", "area", "donut"].includes(type);
 
 const SIZES: Partial<Record<VisualType, [number, number]>> = { card: [248, 152], slicer: [232, 200], text: [400, 80] };
 
-export function newVisual(type: VisualType, at: { x: number; y: number }): Visual {
+export function newVisual(choice: VisualChoice, at: { x: number; y: number }): Visual {
+  const type = choice === "pivot" ? "matrix" : choice;
   const [w, h] = SIZES[type] ?? [520, 304];
-  return { id: newId(), type, ...at, w, h, category: [], series: [], values: [], filters: [], sort: "auto", stacked: true };
+  return { id: newId(), type, ...(choice === "pivot" && { layout: "flat" }), ...at, w, h, category: [], series: [], values: [], filters: [], sort: "auto", stacked: true };
 }
 
 const isDate = (model: Model, field: Dimension) => findColumn(model, field.table, field.column)?.type === "date";
@@ -81,7 +117,8 @@ export function isNumeric(model: Model, item: FieldItem) {
 
 /** Puts a field in one well. A full well swaps out its last field. */
 export function addToWell(model: Model, visual: Visual, well: WellName, item: FieldItem): Visual {
-  const max = WELLS[visual.type].find((entry) => entry.name === well)?.max ?? 1;
+  const max = mostOf(visual, well) ?? 1;
+  if (max < 1) return visual;
   const put = <Entry>(list: Entry[], entry: Entry) => {
     if (list.some((existing) => JSON.stringify(existing) === JSON.stringify(entry))) return list;
     return [...list.slice(0, max - 1), entry];
@@ -144,19 +181,28 @@ export type DrillPath = Filter[];
 export function shownDimensions(visual: Visual, drill: DrillPath): Dimension[] {
   if (isChart(visual.type)) {
     const level = visual.category[Math.min(drill.length, visual.category.length - 1)];
-    const series = visual.type === "donut" ? [] : visual.series;
+    const series = visual.type === "donut" ? [] : visual.series.slice(0, 1);
     return [...(level ? [level] : []), ...series];
   }
-  if (visual.type === "matrix") return [...visual.category.slice(0, 3), ...visual.series];
+  if (visual.type === "matrix") {
+    const { rows, columns } = matrixFields(visual);
+    return [...rows, ...columns];
+  }
   if (visual.type === "table") return visual.category;
   return visual.category.slice(0, 1);
 }
 
+/** The fields down the side and across the top of a matrix. */
+export const matrixFields = (visual: Visual) => ({
+  rows: visual.category.slice(0, mostOf(visual, "category")),
+  columns: visual.series.slice(0, mostOf(visual, "series")),
+});
+
 /** The values a visual shows now. */
 export function shownValues(visual: Visual): Value[] {
   if (visual.type === "slicer" || visual.type === "text") return [];
-  const max = WELLS[visual.type].find((well) => well.name === "values")?.max ?? 0;
-  const split = visual.series.length > 0 && WELLS[visual.type].some((well) => well.name === "series");
+  const max = mostOf(visual, "values") ?? 0;
+  const split = visual.type !== "matrix" && visual.series.length > 0 && WELLS[visual.type].some((well) => well.name === "series");
   return visual.values.slice(0, split ? 1 : max);
 }
 
@@ -167,6 +213,7 @@ export function missing(visual: Visual): string | undefined {
   if (visual.type === "table") return visual.category.length || visual.values.length ? undefined : "Drop fields here";
   if (visual.type === "scatter" && visual.values.length < 2) return "Add two values to compare";
   if (!visual.values.length) return "Drop a number here";
+  if (isPivot(visual) && visual.series.length) return undefined;
   if (visual.type !== "card" && !visual.category.length) return "Drop a field to group by";
   return undefined;
 }
@@ -185,7 +232,8 @@ export function visualQuery(
     values: shownValues(visual),
     filters: activeFilters([...visual.filters, ...drill, ...filters]),
     measures: usedMeasures(visual, measures),
-    sort: visual.sort === "auto" || visual.type === "card" || visual.type === "slicer" ? automatic : visual.sort,
+    // A matrix sorts its rows by their totals, which the cells don't tell.
+    sort: visual.sort === "auto" || visual.type === "matrix" || visual.type === "card" || visual.type === "slicer" ? automatic : visual.sort,
     limit: canLimit ? visual.topN! : visual.type === "table" || visual.type === "slicer" ? 500 : 3000,
   };
 }

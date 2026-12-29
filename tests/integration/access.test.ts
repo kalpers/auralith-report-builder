@@ -166,6 +166,18 @@ describe("what a viewer can read", () => {
     expect((await call(people.viewer.session, "POST", "explain", { ...explain, source: source() })).status).toBe(403);
   });
 
+  it("gets the totals of a shared pivot table, but no field outside it", async () => {
+    const [region, category, channel] = [{ table: "sales.regions", column: "region" }, { table: "sales.products", column: "category" }, { table: "sales.channels", column: "channel" }];
+    const pivot: Visual = { ...visual, id: "pivot", type: "matrix", layout: "flat", totals: true, category: [region, category], series: [channel, { table: "sales.calendar", column: "date", grain: "year" }], values: [revenue] };
+    const own: ReportDefinition = { ...definition, pages: [{ id: "one", name: "One", filters: [], visuals: [pivot] }] };
+    const { json } = await call(people.owner.session, "POST", "reports", { name: "Pivot", dataSourceId: null });
+    expect((await call(people.owner.session, "PUT", "reports/[id]", { revision: 1, name: "Pivot", definition: own }, json.id)).status).toBe(200);
+    await call(people.owner.session, "PUT", "reports/[id]/shares", { everyone: "view", shares: [] }, json.id);
+    const part = (dimensions: object[]) => ask(spec({ dimensions, values: [revenue], source: { reportId: json.id, pageId: "one", visualId: "pivot" } }));
+    for (const dimensions of [[...pivot.category, ...pivot.series], pivot.category, pivot.series, [region], []]) expect((await part(dimensions)).status).toBe(200);
+    expect((await part([region, { table: "sales.customers", column: "customer" }])).status).toBe(403);
+  });
+
   it("gets the saved measures and filters, whatever the browser sends", async () => {
     const filtered: ReportDefinition = { ...definition, pages: definition.pages.map((item) => (item.id === page.id ? { ...item, filters: [west] } : item)) };
     const { json } = await call(people.owner.session, "POST", "reports", { name: "West only", dataSourceId: null });

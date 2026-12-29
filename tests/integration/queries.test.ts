@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { afterAll, describe, expect, it } from "vitest";
 
+import { byPath, matrixQuestions, pathKey } from "@/components/designer/matrix-layout";
 import { closeConnections, dataSql } from "@/db";
 import { explain } from "@/modules/query/explain";
 import { getModel, runQuery } from "@/modules/query/run";
+import { newVisual, visualQuery } from "@/modules/reports/build";
 import type { QuerySpec, Value } from "@/modules/reports/definition";
 import { sampleMeasures } from "@/modules/reports/sample";
 
@@ -57,6 +59,38 @@ describe("numbers", () => {
     for (const dimensions of [[region], [category], [month], [region, channel, category]]) {
       const { rows } = await run({ dimensions, values: [measure("revenue")] });
       expect(rows.reduce((sum, row) => sum + Number(row.at(-1)), 0)).toBeCloseTo(total, 1);
+    }
+  });
+
+  it("of a matrix match SQL written by hand, with every subtotal and total", async () => {
+    const visual = { ...newVisual("matrix", { x: 0, y: 0 }), category: [region, category], series: [{ ...month, grain: "year" as const }, channel], values: [measure("revenue"), measure("margin")] };
+    const spec = visualQuery(await getModel(null), visual, [], [], sampleMeasures)!;
+    const { columnTotals, rowTotals, grandTotal, groups } = matrixQuestions(visual, spec);
+    // A margin can't be added up, so each level is worked out from the order items.
+    const byHand = await dataSql()<{ region: string | null; category: string | null; year: string | null; channel: string | null; level: number; revenue: number; margin: number }[]>`
+      with lines as (
+        select r.region, p.category, to_char(date_trunc('year', o.order_date), 'YYYY-MM-DD') as year, h.channel,
+          i.quantity * i.unit_price * (1 - i.discount) as revenue, i.quantity * p.unit_cost as cost
+        from sales.order_items i join sales.products p on p.id = i.product_id join sales.orders o on o.id = i.order_id
+        join sales.channels h on h.id = o.channel_id join sales.customers c on c.id = o.customer_id join sales.regions r on r.id = c.region_id
+      )
+      select region, category, year, channel, grouping(region, category, year, channel)::int as level,
+        sum(revenue)::float8 as revenue, ((sum(revenue) - sum(cost)) / sum(revenue))::float8 as margin
+      from lines group by grouping sets ((region, category, year, channel), (region, year, channel), (region, category), (region), (year, channel), ())`;
+    // Each bit of the level is a field that was left out.
+    const parts: [QuerySpec, number][] = [[spec, 0b0000], [groups[0]!.cells, 0b0100], [rowTotals!, 0b0011], [groups[0]!.totals!, 0b0111], [columnTotals!, 0b1100], [grandTotal!, 0b1111]];
+    expect(groups).toHaveLength(1);
+    for (const [question, level] of parts) {
+      const { rows, truncated } = await run(question);
+      const hand = byHand.filter((row) => row.level === level);
+      expect([rows.length, truncated], String(level)).toEqual([hand.length, false]);
+      const found = byPath(rows, question.dimensions.length);
+      for (const row of hand) {
+        const path = [row.region, row.category, row.year, row.channel].filter((_, i) => !(level & (8 >> i)));
+        const [revenue, margin] = found.get(pathKey(path))!;
+        expect(revenue, pathKey(path)).toBeCloseTo(row.revenue, 2);
+        expect(margin, pathKey(path)).toBeCloseTo(row.margin, 9);
+      }
     }
   });
 

@@ -12,9 +12,9 @@ import { flushSync } from "react-dom";
 import { LogoGlyph } from "@/components/logo";
 import type { Access } from "@/modules/accounts/roles";
 import type { Model } from "@/modules/model/types";
-import { activeFilters, addField, addToWell, newVisual, toDimension, visualFromField, type FieldItem, type WellName } from "@/modules/reports/build";
+import { activeFilters, addField, addToWell, newVisual, toDimension, visualFromField, type FieldItem, type VisualChoice, type WellName } from "@/modules/reports/build";
 import {
-  emptyPage, newId, PAGE_HEIGHT, PAGE_WIDTH, type Filter, type Measure, type Page, type ReportDefinition, type Source, type Visual, type VisualType,
+  emptyPage, newId, PAGE_HEIGHT, PAGE_WIDTH, type Filter, type Measure, type Page, type ReportDefinition, type Source, type Visual,
 } from "@/modules/reports/definition";
 
 import { AskBar } from "./ask-bar";
@@ -36,7 +36,7 @@ import { VisualFrame } from "./visual-frame";
 type Dragged =
   | { kind: "field"; item: FieldItem; label: string }
   | { kind: "chip"; well: WellName; index: number; label: string }
-  | { kind: "type"; type: VisualType; label: string };
+  | { kind: "type"; type: VisualChoice; label: string };
 type Target = { to: "canvas" } | { to: "visual"; id: string; order: number } | { to: "well"; well: WellName } | { to: "filters"; scope: "visual" | "page" };
 type Open = { kind: "share" } | { kind: "measure"; measure?: Measure } | { kind: "sql" | "explain"; id: string };
 
